@@ -24,23 +24,83 @@ object AppState {
     @Volatile var touchLocked: Boolean? = null
     @Volatile var holdIsOther: Boolean? = null
 
-    private val log = ArrayDeque<String>()
+    // ---------------------------------------------------------------- log
+    // Entries are kept in memory and saved to a file, so they survive disconnects,
+    // stopping the service and app restarts.
+
+    class Entry(val time: Long, val detail: Boolean, val msg: String)
+
+    private const val MAX_ENTRIES = 2000
+    private val entries = ArrayDeque<Entry>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
-    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+    @Volatile private var logFile: java.io.File? = null
 
-    fun log(msg: String) {
-        synchronized(log) {
-            log.addFirst("${fmt.format(Date())}  $msg")
-            while (log.size > 40) log.removeLast()
+    /** Loads the saved log once (call from activity/service onCreate). */
+    fun init(ctx: Context) {
+        if (logFile != null) return
+        val f = java.io.File(ctx.filesDir, "activity.log")
+        logFile = f
+        try {
+            if (f.exists()) synchronized(entries) {
+                f.readLines().takeLast(MAX_ENTRIES).forEach { line ->
+                    val parts = line.split('\t', limit = 3)
+                    if (parts.size == 3) entries.addLast(Entry(parts[0].toLongOrNull() ?: 0L, parts[1] == "D", parts[2]))
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    /** Important events, shown on the main screen. */
+    fun log(msg: String) = add(false, msg)
+
+    /** Extra details, shown only on the full log page. */
+    fun detail(msg: String) = add(true, msg)
+
+    private fun add(detail: Boolean, msg: String) {
+        val e = Entry(System.currentTimeMillis(), detail, msg.replace('\n', ' ').replace('\t', ' '))
+        val trim: Boolean
+        synchronized(entries) {
+            entries.addLast(e)
+            trim = entries.size > MAX_ENTRIES
+            while (entries.size > MAX_ENTRIES) entries.removeFirst()
+        }
+        val f = logFile
+        if (f != null) writer.execute {
+            try {
+                if (trim) f.writeText(synchronized(entries) { entries.joinToString("") { line(it) } })
+                else f.appendText(line(e))
+            } catch (_: Exception) {}
         }
         changed()
     }
 
-    fun logText(): String = synchronized(log) { log.joinToString("\n") }
+    private fun line(e: Entry) = "${e.time}\t${if (e.detail) "D" else "I"}\t${e.msg}\n"
+
+    /** Newest first. */
+    fun logLines(includeDetails: Boolean, limit: Int = Int.MAX_VALUE, fullDate: Boolean = false): List<String> =
+        synchronized(entries) {
+            entries.asReversed().asSequence()
+                .filter { includeDetails || !it.detail }
+                .take(limit)
+                .map { (if (fullDate) dateFmt else timeFmt).format(Date(it.time)) + (if (it.detail) "  · " else "  ") + it.msg }
+                .toList()
+        }
+
+    fun logText(): String = logLines(false).joinToString("\n")
+
+    fun clearLog() {
+        synchronized(entries) { entries.clear() }
+        logFile?.let { f -> writer.execute { try { f.writeText("") } catch (_: Exception) {} } }
+        changed()
+    }
 
     fun changed() = main.post { listeners.forEach { it() } }
     fun addListener(l: () -> Unit) = listeners.add(l)
+
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 }
 

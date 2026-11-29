@@ -62,7 +62,6 @@ class MainActivity : Activity() {
     private lateinit var sensitivityRow: LinearLayout
     private lateinit var liveText: TextView
     private lateinit var logText: TextView
-    private var showFullLog = false
 
     private val runtimePermissions: Array<String>
         get() = buildList {
@@ -74,6 +73,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppState.init(this)
         settings = Settings(this)
         window.statusBarColor = C.BG
         window.navigationBarColor = C.BG
@@ -137,13 +137,21 @@ class MainActivity : Activity() {
 
         root.addView(sectionLabel("Activity"))
         logText = text("", 12f, C.SUB).apply { typeface = Typeface.MONOSPACE }
-        val more = text("Show all", 14f, C.ACCENT, bold = true).apply {
-            setPadding(0, dp(10), 0, 0)
-            setOnClickListener { showFullLog = !showFullLog; this.text = if (showFullLog) "Show less" else "Show all"; render() }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, 0)
+            addView(text("Open full log", 14f, C.ACCENT, bold = true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(10)); background = rounded(C.PILL, 18)
+                setOnClickListener { startActivity(Intent(this@MainActivity, LogActivity::class.java)) }
+            }, weighted())
+            addView(text("Copy", 14f, C.TEXT, bold = true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(10)); background = rounded(C.PILL, 18)
+                setOnClickListener { LogActivity.copyToClipboard(this@MainActivity, LogActivity.exportText(this@MainActivity, true)) }
+            }, weighted().apply { leftMargin = dp(8) })
         }
         root.addView(card(padded(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(logText); addView(more)
+            addView(logText); addView(actions)
         })))
 
         setContentView(ScrollView(this).apply {
@@ -344,8 +352,8 @@ class MainActivity : Activity() {
         liveText.text = "Head tracking  %.1f/s\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f".format(
             AppState.samplesPerSec, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
 
-        val lines = AppState.logText().lines().filter { it.isNotBlank() }
-        logText.text = if (lines.isEmpty()) "Nothing yet" else (if (showFullLog) lines else lines.take(6)).joinToString("\n")
+        val lines = AppState.logLines(includeDetails = false, limit = 6)
+        logText.text = if (lines.isEmpty()) "Nothing yet" else lines.joinToString("\n")
     }
 
     private fun callLabel(): String {

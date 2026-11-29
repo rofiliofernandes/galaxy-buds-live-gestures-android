@@ -40,6 +40,11 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     @Volatile private var lastPlacement = -1
     private var thread: Thread? = null
     private var samples = 0
+    private var attempt = 0
+    @Volatile private var connectedAt = 0L
+    @Volatile private var handshakeDone = false
+    private val received = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+    private var lastAppsReport = 0L
     private var rateStartMs = 0L
 
     fun start() {
@@ -103,30 +108,50 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     private fun session(device: BluetoothDevice) {
         AppState.deviceName = device.name ?: device.address
         status("Connecting to ${AppState.deviceName}…")
+        attempt++
+        AppState.detail("Attempt $attempt: opening settings channel to ${AppState.deviceName} (${device.address})")
+        val started = SystemClock.elapsedRealtime()
         val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
         try {
             s.connect()
         } catch (e: IOException) {
             try { s.close() } catch (_: IOException) {}
             status("Can't open the Buds' settings channel")
-            AppState.log("Couldn't connect to ${AppState.deviceName}: ${e.message}. " +
-                "If Galaxy Wearable is connected to these Buds, disable its Buds plugin.")
+            AppState.log("Couldn't connect to ${AppState.deviceName}: ${e.message}")
+            AppState.detail("Connect failed after ${SystemClock.elapsedRealtime() - started} ms: ${e.javaClass.simpleName}: ${e.message}")
+            reportOtherBudsApps()
             return
         }
         socket = s
         out = s.outputStream
+        connectedAt = SystemClock.elapsedRealtime()
+        received.clear()
         status("Connected to ${AppState.deviceName}")
         AppState.log("Connected to ${AppState.deviceName}")
-
-        send(BudsProtocol.encode(BudsProtocol.MANAGER_INFO, 1, 1, 34))
-        attachSensor()
+        AppState.detail("Channel open after ${connectedAt - started} ms; waiting for the buds' status message")
+        // Like Galaxy Buds Client: introduce ourselves only after the buds send their status
+        // (EXTENDED_STATUS_UPDATED). If no status arrives, fall back after a short delay.
+        handshakeDone = false
+        Thread({
+            try {
+                Thread.sleep(1500)
+                if (socket === s && !handshakeDone) {
+                    AppState.detail("No status from buds after 1.5 s – sending hello anyway")
+                    handshake()
+                }
+            } catch (_: InterruptedException) {}
+        }, "BudsHandshake").start()
 
         val keepAlive = Thread({
             try {
                 while (running && socket === s) {
                     Thread.sleep(2000)
+                    if (!handshakeDone) continue
                     send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_KEEPALIVE))
-                    if (SystemClock.elapsedRealtime() - lastGrvMs > 3000) attachSensor()
+                    if (SystemClock.elapsedRealtime() - lastGrvMs > 3000) {
+                        AppState.detail("No head-tracking data for 3 s – asking the buds again")
+                        attachSensor()
+                    }
                 }
             } catch (_: InterruptedException) {}
         }, "BudsKeepAlive").also { it.start() }
@@ -141,11 +166,26 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 for (m in decoder.feed(buf, n)) handle(m)
             }
         } catch (e: IOException) {
-            if (running) AppState.log("Buds disconnected")
+            if (running) {
+                val secs = (SystemClock.elapsedRealtime() - connectedAt) / 1000.0
+                AppState.log("Buds disconnected")
+                AppState.detail("Channel closed after %.1f s: %s: %s".format(secs, e.javaClass.simpleName, e.message))
+                AppState.detail("Messages received this session: " + (if (received.isEmpty()) "none"
+                    else received.entries.joinToString { "${msgName(it.key)}×${it.value}" }))
+                if (secs < 3) reportOtherBudsApps()
+            }
         } finally {
             keepAlive.interrupt()
             AppState.samplesPerSec = 0.0
         }
+    }
+
+    private fun handshake() {
+        if (handshakeDone) return
+        handshakeDone = true
+        send(BudsProtocol.encode(BudsProtocol.MANAGER_INFO, 1, 1, 34))
+        AppState.detail("Sent hello (MANAGER_INFO) and requested head tracking")
+        attachSensor()
     }
 
     private fun attachSensor() {
@@ -154,6 +194,9 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     }
 
     private fun handle(m: BudsProtocol.Message) {
+        val first = !received.containsKey(m.id)
+        received[m.id] = (received[m.id] ?: 0) + 1
+        if (first) AppState.detail("Received ${msgName(m.id)} (${m.payload.size} bytes)")
         when (m.id) {
             BudsProtocol.SPATIAL_AUDIO_DATA -> {
                 if (m.payload.isEmpty()) return
@@ -188,7 +231,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                     val left = (m.payload[11].toInt() and 0xF0) shr 4
                     AppState.holdIsOther = left == BudsProtocol.TOUCH_OTHER_L || left == BudsProtocol.TOUCH_OTHER_R
                 }
-                send(BudsProtocol.encode(BudsProtocol.MANAGER_INFO, 1, 1, 34))
+                handshake()
             }
         }
     }
@@ -231,4 +274,35 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     }
 
     private fun sleep(ms: Long) = Thread.sleep(ms)
+
+    private fun msgName(id: Int) = when (id) {
+        BudsProtocol.STATUS_UPDATED -> "STATUS"
+        BudsProtocol.EXTENDED_STATUS_UPDATED -> "EXTENDED_STATUS"
+        BudsProtocol.SPATIAL_AUDIO_DATA -> "HEAD_TRACKING"
+        BudsProtocol.SET_TOUCHPAD_OTHER_OPTION -> "TOUCH_HOLD"
+        BudsProtocol.TOUCH_UPDATED -> "TOUCH_LOCK"
+        BudsProtocol.SPATIAL_AUDIO_CONTROL -> "HEAD_TRACKING_CONTROL"
+        else -> "msg $id"
+    }
+
+    /** Lists enabled Samsung apps that can also talk to the buds (e.g. Galaxy Wearable plugins). */
+    private fun reportOtherBudsApps() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAppsReport < 60_000) return
+        lastAppsReport = now
+        try {
+            val pm = ctx.packageManager
+            val apps = pm.getInstalledApplications(0)
+                .filter { it.enabled && (it.packageName.startsWith("com.samsung.accessory") ||
+                    it.packageName == "com.samsung.android.app.watchmanager") }
+                .map { it.packageName }
+            if (apps.isEmpty()) AppState.detail("No Galaxy Wearable / Buds plugin apps are enabled")
+            else {
+                AppState.log("These Samsung apps are enabled and may be holding the buds: ${apps.joinToString()}")
+                AppState.detail("Disable the Buds plugin (Settings → Apps) so only this app uses the buds' settings channel")
+            }
+        } catch (e: Exception) {
+            AppState.detail("Couldn't check for Galaxy Wearable plugins: ${e.message}")
+        }
+    }
 }

@@ -63,6 +63,7 @@ class GestureService : Service(), BudsLink.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        AppState.init(this)
         instance = this
         settings = Settings(this)
         createChannel()
@@ -72,6 +73,8 @@ class GestureService : Service(), BudsLink.Listener {
         link.start()
         AppState.serviceRunning = true
         AppState.log("Gesture service started")
+        AppState.detail("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), app ${
+            try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" } }")
         onCallChanged(AppState.callState, AppState.callApp)
     }
 
