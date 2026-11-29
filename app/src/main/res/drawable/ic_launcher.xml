@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original icon: two stylised earbud "beans" with a motion arc on a blue rounded square -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#3E91FF"
+        android:pathData="M12,2h24a10,10 0,0 1,10 10v24a10,10 0,0 1,-10 10h-24a10,10 0,0 1,-10 -10v-24a10,10 0,0 1,10 -10z"/>
+    <!-- motion arc -->
+    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.55" android:strokeWidth="2.2"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M13,14 A15,15 0,0 1,35 14"/>
+    <!-- left bean -->
+    <group android:pivotX="17" android:pivotY="28" android:rotation="-28">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M17,20 a5,8 0,1 0,0.01 0z"/>
+    </group>
+    <!-- right bean -->
+    <group android:pivotX="31" android:pivotY="28" android:rotation="28">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M31,20 a5,8 0,1 0,0.01 0z"/>
+    </group>
+</vector>
