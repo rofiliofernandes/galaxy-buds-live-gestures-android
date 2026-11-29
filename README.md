@@ -2,20 +2,24 @@
 
 Head gestures and safer call controls for **Galaxy Buds Live** — works with **WhatsApp** calls too.
 
+## Earbud features (like Galaxy Wearable / Galaxy Buds Client)
+
+- Battery for each earbud and the case, and whether each earbud is in your ear, out, or in the case
+- Noise cancelling, and relieving pressure with ambient sound
+- Equalizer presets (Bass boost, Soft, Dynamic, Clear, Treble boost) and left/right balance
+- Find my earbuds (play a sound, mute either side)
+- Touch controls: lock, and each earbud's touch & hold action
+- Seamless connection, call path control
+- Firmware info, self test, pairing mode, factory reset
+
+## Gestures
+
 | Situation | Touch | Head |
 |---|---|---|
 | Call ringing | Double tap = answer · Touch & hold = decline | Nod once = answer · Shake once = decline |
-| In a call | Double tap = end call | Tilt head left & hold ~1 s → beep → nod once = hang up |
+| In a call | Double tap = end call | Tilt head left and hold: a beep every second, call ends after 3 s |
 | Music | Buds' normal controls | Nod twice = play · Shake twice = pause |
-| Any time | Touch & hold left / right = your choice (volume, assistant, play/pause) · **Both buds together = lock phone** | |
-
-Nods, turns and tilts are measured as separate 3D rotations (calibrated from real Buds Live
-readings), so tilting your head is never mistaken for a nod. Ordinary nodding and shaking while you
-talk never ends a call.
-
-Regular phone calls already work with the Buds' own touch controls. For **WhatsApp and other app
-calls**, the app catches the Buds' taps and presses the call's Answer / Decline / Hang up buttons.
-Looking down at the phone, looking around, or crossing a street doesn't answer or decline.
+| Any time ("Other" mode) | Hold left / right = your choice · Hold both = lock phone | |
 
 ## Install
 
@@ -51,4 +55,5 @@ While locked, the buds ignore all touches, including the built-in call controls.
 - To put touch & hold back to normal → **Restore touch & hold to noise control**.
 - Phone call labels are matched in English (Answer / Decline / Hang up / End call).
 
-Protocol details are based on [Galaxy Buds Client](https://github.com/timschneeb/GalaxyBudsClient) (GPL-3.0).
+Protocol details are based on [Galaxy Buds Client](https://github.com/timschneeb/GalaxyBudsClient)
+by Tim Schneeberger. Like it, this app is licensed under the GPL-3.0 (see `LICENSE`).
