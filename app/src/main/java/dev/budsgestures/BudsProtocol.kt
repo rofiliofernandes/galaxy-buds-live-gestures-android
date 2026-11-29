@@ -26,6 +26,7 @@ object BudsProtocol {
     const val SPATIAL_AUDIO_DATA = 194
     const val SPATIAL_AUDIO_CONTROL = 195
 
+    const val DEBUG_GET_ALL_DATA = 38             // voltages, temperatures, … (as Galaxy Buds Client's home page)
     const val VERSION_INFO = 99
     const val RESET = 80
     const val SET_CALL_PATH_CONTROL = 110
@@ -262,6 +263,21 @@ object BudsProtocol {
             "Battery level, voltage, current (left)" to (ok(17) && ok(18) && ok(19)),
             "Battery level, voltage, current (right)" to (ok(20) && ok(21) && ok(22)),
             both("Case lid (hall) sensors", 23, 24),
+        )
+    }
+
+    data class BatteryDetails(val tempL: Double, val tempR: Double, val voltL: Double, val voltR: Double,
+                              val currentL: Double, val currentR: Double)
+
+    /** DEBUG_GET_ALL_DATA, Buds Live layout (firmware string is 3 bytes, so values start at offset 38). */
+    fun parseBatteryDetails(p: ByteArray): BatteryDetails? {
+        val o = 3   // firmware-version length for Buds+ / Live / Pro
+        if (p.size < o + 51) return null
+        fun s16(i: Int) = ((u(p, i)) or (p[i + 1].toInt() shl 8)).toShort().toInt()
+        return BatteryDetails(
+            tempL = s16(o + 35) * 0.1, tempR = s16(o + 37) * 0.1,
+            voltL = s16(o + 41) * 0.01, voltR = s16(o + 47) * 0.01,
+            currentL = s16(o + 43) * -0.1, currentR = s16(o + 49) * -0.1,
         )
     }
 }

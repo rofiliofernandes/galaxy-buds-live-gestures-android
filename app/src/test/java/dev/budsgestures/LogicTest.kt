@@ -237,4 +237,14 @@ class LogicTest {
         val r = BudsProtocol.parseSelfTest(bytes(0, 0x60, 0, 0))!!   // bits 13+14 = proximity L+R failed
         assertEquals(listOf("Proximity sensor (left)", "Proximity sensor (right)"), r.filter { !it.second }.map { it.first })
     }
+
+    @Test fun batteryDetailsBudsLiveLayout() {
+        val p = ByteArray(80)
+        fun put16(i: Int, v: Int) { p[i] = v.toByte(); p[i + 1] = (v shr 8).toByte() }
+        put16(3 + 35, 344); put16(3 + 37, 341)   // 34.4 °C, 34.1 °C
+        put16(3 + 41, 407); put16(3 + 47, 406)   // 4.07 V, 4.06 V
+        val d = BudsProtocol.parseBatteryDetails(p)!!
+        assertTrue(abs(d.tempL - 34.4) < 1e-9 && abs(d.tempR - 34.1) < 1e-9)
+        assertTrue(abs(d.voltL - 4.07) < 1e-9 && abs(d.voltR - 4.06) < 1e-9)
+    }
 }

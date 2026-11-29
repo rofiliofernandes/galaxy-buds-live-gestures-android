@@ -27,6 +27,7 @@ object Buds {
     @Volatile var muteL = false
     @Volatile var muteR = false
 
+    @Volatile var details: BudsProtocol.BatteryDetails? = null
     @Volatile var versions: BudsProtocol.Versions? = null
     @Volatile var selfTest: List<Pair<String, Boolean>>? = null
     @Volatile var selfTestAt = 0L
@@ -55,6 +56,7 @@ object Buds {
         placementL = BudsProtocol.Placement.DISCONNECTED; placementR = BudsProtocol.Placement.DISCONNECTED
         caseAvailableNow = false
         finding = false
+        details = null
     }
 
     /** Touch & hold options on Buds Live (byte values from Galaxy Buds Client's touch map). */

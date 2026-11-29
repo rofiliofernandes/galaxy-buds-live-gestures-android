@@ -45,6 +45,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     @Volatile private var handshakeDone = false
     private val received = java.util.concurrent.ConcurrentHashMap<Int, Int>()
     private var lastAppsReport = 0L
+    @Volatile private var lastDetailsMs = 0L
     private var rateStartMs = 0L
 
     fun start() {
@@ -108,6 +109,12 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         .also { if (it) { Buds.muteL = left; Buds.muteR = right; AppState.changed() } }
 
     fun requestVersions() = cmd(BudsProtocol.VERSION_INFO)
+
+    /** Voltage & temperature, refreshed on status changes and every 12 s while the home screen is open. */
+    fun requestBatteryDetails() {
+        lastDetailsMs = SystemClock.elapsedRealtime()
+        send(BudsProtocol.encode(BudsProtocol.DEBUG_GET_ALL_DATA))
+    }
     fun selfTest() = cmd(BudsProtocol.SELF_TEST).also { if (it) AppState.log("Self test started…") }
     fun pairingMode() = cmd(BudsProtocol.PAIRING_MODE).also { if (it) AppState.log("Buds put into pairing mode") }
     fun factoryReset() = cmd(BudsProtocol.RESET).also { if (it) AppState.log("Factory reset sent to the buds") }
@@ -181,6 +188,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                     Thread.sleep(2000)
                     if (!handshakeDone) continue
                     send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_KEEPALIVE))
+                    if (AppState.homeVisible && SystemClock.elapsedRealtime() - lastDetailsMs > 12_000) requestBatteryDetails()
                     if (SystemClock.elapsedRealtime() - lastGrvMs > 3000) {
                         AppState.detail("No head-tracking data for 3 s – asking the buds again")
                         attachSensor()
@@ -219,6 +227,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         send(BudsProtocol.encode(BudsProtocol.MANAGER_INFO, 1, 1, 34))
         AppState.detail("Sent hello (MANAGER_INFO) and requested head tracking")
         attachSensor()
+        requestBatteryDetails()
     }
 
     private fun attachSensor() {
@@ -248,6 +257,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             }
             BudsProtocol.STATUS_UPDATED -> BudsProtocol.parseStatus(m.payload)?.let {
                 Buds.applyStatus(it)
+                requestBatteryDetails()
                 val placement = m.payload[5].toInt() and 0xFF
                 if (lastPlacement != -1 && placement != lastPlacement) listener.onWearChanged()
                 lastPlacement = placement
@@ -276,6 +286,9 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 Buds.muteL = m.payload[0].toInt() == 1; Buds.muteR = m.payload[1].toInt() == 1; AppState.changed()
             }
             BudsProtocol.FIND_MY_EARBUDS_STOP -> { Buds.finding = false; AppState.changed() }
+            BudsProtocol.DEBUG_GET_ALL_DATA -> BudsProtocol.parseBatteryDetails(m.payload)?.let {
+                Buds.details = it; AppState.changed()
+            }
             BudsProtocol.VERSION_INFO -> BudsProtocol.parseVersions(m.payload)?.let {
                 Buds.versions = it; AppState.changed()
             }
@@ -336,6 +349,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         BudsProtocol.TOUCH_UPDATED -> "TOUCH_LOCK"
         BudsProtocol.SPATIAL_AUDIO_CONTROL -> "HEAD_TRACKING_CONTROL"
         BudsProtocol.VERSION_INFO -> "VERSION_INFO"
+        BudsProtocol.DEBUG_GET_ALL_DATA -> "BATTERY_DETAILS"
         BudsProtocol.MANAGER_INFO -> "MANAGER_INFO"
         BudsProtocol.NOISE_REDUCTION_MODE_UPDATE -> "ANC_UPDATE"
         BudsProtocol.SELF_TEST -> "SELF_TEST"

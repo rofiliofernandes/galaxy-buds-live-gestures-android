@@ -20,6 +20,8 @@ object AppState {
     @Volatile var shakeDev = 0.0
     @Volatile var tiltDev = 0.0
     @Volatile var serviceRunning = false
+    /** Home screen open: refresh voltage & temperature more often. */
+    @Volatile var homeVisible = false
     /** null = unknown (buds not connected yet) */
     @Volatile var touchLocked: Boolean? = null
     @Volatile var holdIsOther: Boolean? = null

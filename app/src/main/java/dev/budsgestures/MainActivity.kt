@@ -87,8 +87,11 @@ class MainActivity : Activity() {
         })))
     }
 
-    override fun onResume() { super.onResume(); AppState.addListener(refresh); ui.refresh() }
-    override fun onPause() { AppState.removeListener(refresh); super.onPause() }
+    override fun onResume() {
+        super.onResume(); AppState.homeVisible = true; AppState.addListener(refresh); ui.refresh()
+        if (Buds.connected) GestureService.instance?.link?.requestBatteryDetails()
+    }
+    override fun onPause() { AppState.homeVisible = false; AppState.removeListener(refresh); super.onPause() }
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) = ui.refresh()
 
     private fun shortTouch(v: Int) = when (v) {
@@ -114,7 +117,9 @@ class MainActivity : Activity() {
         val left = batteryPill(); val right = batteryPill(); val case = batteryPill()
         val batteries = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(16), 0, 0)
-            addView(left, ui.weighted()); addView(ui.gap()); addView(right, ui.weighted()); addView(ui.gap()); addView(case, ui.weighted())
+            // equal-height pills (L/R have an extra voltage line)
+            fun eq() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            addView(left, eq()); addView(ui.gap()); addView(right, eq()); addView(ui.gap()); addView(case, eq())
         }
         val chips = ui.text("", 13f, Ui.C.SUB).apply { setPadding(0, ui.dp(14), 0, 0) }
         val start = ui.bigButton(label = { if (AppState.serviceRunning) "Stop" else "Start" }, primary = { !AppState.serviceRunning }) {
@@ -136,8 +141,11 @@ class MainActivity : Activity() {
             sub.text = when { connected -> "Connected · " + callLabel(); running -> conn; else -> "Tap Start to begin" }
 
             batteries.visibility = if (connected && Buds.batteryL >= 0) View.VISIBLE else View.GONE
-            left.text = "L  ${Buds.batteryL}%\n${Buds.placementL.label}"
-            right.text = "R  ${Buds.batteryR}%\n${Buds.placementR.label}"
+            val d = Buds.details
+            left.text = "L  ${Buds.batteryL}%\n${Buds.placementL.label}" +
+                (d?.let { "\n%.2f V · %.1f °C".format(it.voltL, it.tempL) } ?: "")
+            right.text = "R  ${Buds.batteryR}%\n${Buds.placementR.label}" +
+                (d?.let { "\n%.2f V · %.1f °C".format(it.voltR, it.tempR) } ?: "")
             val c = Buds.caseBattery
             case.text = when {
                 Buds.caseAvailableNow && c != null -> "Case  $c%\nNow"
@@ -164,7 +172,7 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun batteryPill() = ui.text("", 14f, Ui.C.TEXT, bold = true).apply {
+    private fun batteryPill() = ui.text("", 13f, Ui.C.TEXT, bold = true).apply {
         gravity = Gravity.CENTER; setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10)); background = ui.rounded(Ui.C.PILL, 16)
     }
 
