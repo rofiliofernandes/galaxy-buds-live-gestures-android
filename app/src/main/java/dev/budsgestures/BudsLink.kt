@@ -67,9 +67,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
 
     /** Sets touch & hold on both buds: Other (for hang-up) or noise control. */
     fun setTouchAndHoldOther(enable: Boolean): Boolean =
-        (if (enable) send(BudsProtocol.encode(BudsProtocol.SET_TOUCHPAD_OPTION, BudsProtocol.TOUCH_OTHER_L, BudsProtocol.TOUCH_OTHER_R))
-        else send(BudsProtocol.encode(BudsProtocol.SET_TOUCHPAD_OPTION, BudsProtocol.TOUCH_ANC, BudsProtocol.TOUCH_ANC)))
-            .also { if (it) { AppState.holdIsOther = enable; AppState.changed() } }
+        if (enable) setTouchOptions(BudsProtocol.TOUCH_OTHER_L, BudsProtocol.TOUCH_OTHER_R)
+        else setTouchOptions(BudsProtocol.TOUCH_ANC, BudsProtocol.TOUCH_ANC)
 
     /** Locks or unlocks all touch controls on the buds. */
     fun setTouchpadLock(lock: Boolean): Boolean {
@@ -79,6 +78,39 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     }
 
     val isConnected get() = socket?.isConnected == true
+
+    // ------------------------------------------------------------------ Galaxy Buds features
+
+    private fun cmd(id: Int, vararg payload: Int): Boolean {
+        val ok = send(BudsProtocol.encode(id, *payload))
+        if (!ok) AppState.log("Couldn't send – buds not connected")
+        return ok
+    }
+
+    fun setAnc(on: Boolean) = cmd(BudsProtocol.SET_NOISE_REDUCTION, if (on) 1 else 0).also { if (it) { Buds.anc = on; AppState.changed() } }
+    fun setEqualizer(preset: Int) = cmd(BudsProtocol.EQUALIZER, preset).also { if (it) { Buds.equalizer = preset; AppState.changed() } }
+    fun setStereoBalance(v: Int) = cmd(BudsProtocol.SET_HEARING_ENHANCEMENTS, v.coerceIn(0, 32)).also { if (it) { Buds.stereoBalance = v; AppState.changed() } }
+    fun setRelieveAmbient(on: Boolean) = cmd(BudsProtocol.PASS_THROUGH, if (on) 1 else 0).also { if (it) { Buds.relieveAmbient = on; AppState.changed() } }
+    fun setSeamless(on: Boolean) = cmd(BudsProtocol.SET_SEAMLESS_CONNECTION, if (on) 0 else 1).also { if (it) { Buds.seamless = on; AppState.changed() } }
+    fun setCallPathControl(on: Boolean) = cmd(BudsProtocol.SET_CALL_PATH_CONTROL, if (on) 0 else 1).also { if (it) { Buds.callPathControl = on; AppState.changed() } }
+
+    fun setTouchOptions(left: Int, right: Int) = cmd(BudsProtocol.SET_TOUCHPAD_OPTION, left, right).also {
+        if (it) {
+            Buds.touchL = left; Buds.touchR = right
+            AppState.holdIsOther = left == BudsProtocol.TOUCH_OTHER_L
+            AppState.changed()
+        }
+    }
+
+    fun findStart() = cmd(BudsProtocol.FIND_MY_EARBUDS_START).also { if (it) { Buds.finding = true; AppState.log("Find my earbuds: playing sound"); AppState.changed() } }
+    fun findStop() = cmd(BudsProtocol.FIND_MY_EARBUDS_STOP).also { Buds.finding = false; AppState.changed() }
+    fun muteEarbuds(left: Boolean, right: Boolean) = cmd(BudsProtocol.MUTE_EARBUD, if (left) 1 else 0, if (right) 1 else 0)
+        .also { if (it) { Buds.muteL = left; Buds.muteR = right; AppState.changed() } }
+
+    fun requestVersions() = cmd(BudsProtocol.VERSION_INFO)
+    fun selfTest() = cmd(BudsProtocol.SELF_TEST).also { if (it) AppState.log("Self test started…") }
+    fun pairingMode() = cmd(BudsProtocol.PAIRING_MODE).also { if (it) AppState.log("Buds put into pairing mode") }
+    fun factoryReset() = cmd(BudsProtocol.RESET).also { if (it) AppState.log("Factory reset sent to the buds") }
 
     // ------------------------------------------------------------------
 
@@ -126,6 +158,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         out = s.outputStream
         connectedAt = SystemClock.elapsedRealtime()
         received.clear()
+        Buds.connected = true
         status("Connected to ${AppState.deviceName}")
         AppState.log("Connected to ${AppState.deviceName}")
         AppState.detail("Channel open after ${connectedAt - started} ms; waiting for the buds' status message")
@@ -213,31 +246,50 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 val b = if (m.payload.isNotEmpty()) m.payload[0].toInt() and 0xFF else 0
                 listener.onTouchAndHold(if (b == BudsProtocol.TOUCH_OTHER_L) "left" else "right")
             }
-            BudsProtocol.STATUS_UPDATED -> if (m.payload.size >= 7) {
-                battery(m.payload[1], m.payload[2], m.payload[6])
+            BudsProtocol.STATUS_UPDATED -> BudsProtocol.parseStatus(m.payload)?.let {
+                Buds.applyStatus(it)
                 val placement = m.payload[5].toInt() and 0xFF
                 if (lastPlacement != -1 && placement != lastPlacement) listener.onWearChanged()
                 lastPlacement = placement
+                updateBatteryText()
             }
             BudsProtocol.TOUCH_UPDATED -> if (m.payload.isNotEmpty()) {
                 AppState.touchLocked = m.payload[0].toInt() != 0
                 AppState.changed()
             }
-            BudsProtocol.EXTENDED_STATUS_UPDATED -> if (m.payload.size >= 8) {
-                battery(m.payload[2], m.payload[3], m.payload[7])
-                lastPlacement = m.payload[6].toInt() and 0xFF
-                if (m.payload.size >= 12) {   // Buds Live layout: [10] touch lock, [11] hold option L|R
-                    AppState.touchLocked = m.payload[10].toInt() != 0
-                    val left = (m.payload[11].toInt() and 0xF0) shr 4
-                    AppState.holdIsOther = left == BudsProtocol.TOUCH_OTHER_L || left == BudsProtocol.TOUCH_OTHER_R
+            BudsProtocol.EXTENDED_STATUS_UPDATED -> {
+                BudsProtocol.parseExtendedStatus(m.payload)?.let { e ->
+                    Buds.applyExtended(e)
+                    lastPlacement = m.payload[6].toInt() and 0xFF
+                    AppState.touchLocked = e.touchLocked
+                    AppState.holdIsOther = e.touchL == BudsProtocol.TOUCH_OTHER_L || e.touchL == BudsProtocol.TOUCH_OTHER_R
+                    AppState.detail("Buds status: revision ${e.status.revision}, EQ ${BudsProtocol.EQ_PRESETS.getOrElse(e.equalizer) { "?" }}, " +
+                        "ANC ${if (e.anc) "on" else "off"}, case ${e.status.batteryCase?.let { "$it%" } ?: "not available"}")
+                    updateBatteryText()
                 }
                 handshake()
+            }
+            BudsProtocol.NOISE_REDUCTION_MODE_UPDATE -> if (m.payload.isNotEmpty()) {
+                Buds.anc = m.payload[0].toInt() == 1; AppState.changed()
+            }
+            BudsProtocol.MUTE_EARBUD_STATUS_UPDATED -> if (m.payload.size >= 2) {
+                Buds.muteL = m.payload[0].toInt() == 1; Buds.muteR = m.payload[1].toInt() == 1; AppState.changed()
+            }
+            BudsProtocol.FIND_MY_EARBUDS_STOP -> { Buds.finding = false; AppState.changed() }
+            BudsProtocol.VERSION_INFO -> BudsProtocol.parseVersions(m.payload)?.let {
+                Buds.versions = it; AppState.changed()
+            }
+            BudsProtocol.SELF_TEST -> BudsProtocol.parseSelfTest(m.payload)?.let {
+                Buds.selfTest = it; Buds.selfTestAt = System.currentTimeMillis()
+                val failed = it.filter { r -> !r.second }.map { r -> r.first }
+                AppState.log(if (failed.isEmpty()) "Self test: all checks passed" else "Self test: failed – ${failed.joinToString()}")
             }
         }
     }
 
-    private fun battery(l: Byte, r: Byte, case: Byte) {
-        AppState.battery = "L ${l.toInt() and 0xFF}%  ·  R ${r.toInt() and 0xFF}%  ·  Case ${case.toInt() and 0xFF}%"
+    private fun updateBatteryText() {
+        AppState.battery = "L ${Buds.batteryL}%  ·  R ${Buds.batteryR}%" +
+            (Buds.caseBattery?.let { "  ·  Case $it%" } ?: "")
         AppState.changed()
     }
 
@@ -265,6 +317,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         lastPlacement = -1
         AppState.touchLocked = null
         AppState.holdIsOther = null
+        Buds.reset()
         // Keep a more specific message (e.g. "Can't open the Buds' settings channel") if we never connected.
         if (running && wasConnected) status("Disconnected")
     }
@@ -282,6 +335,10 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         BudsProtocol.SET_TOUCHPAD_OTHER_OPTION -> "TOUCH_HOLD"
         BudsProtocol.TOUCH_UPDATED -> "TOUCH_LOCK"
         BudsProtocol.SPATIAL_AUDIO_CONTROL -> "HEAD_TRACKING_CONTROL"
+        BudsProtocol.VERSION_INFO -> "VERSION_INFO"
+        BudsProtocol.MANAGER_INFO -> "MANAGER_INFO"
+        BudsProtocol.NOISE_REDUCTION_MODE_UPDATE -> "ANC_UPDATE"
+        BudsProtocol.SELF_TEST -> "SELF_TEST"
         else -> "msg $id"
     }
 

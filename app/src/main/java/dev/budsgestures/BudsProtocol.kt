@@ -26,6 +26,22 @@ object BudsProtocol {
     const val SPATIAL_AUDIO_DATA = 194
     const val SPATIAL_AUDIO_CONTROL = 195
 
+    const val VERSION_INFO = 99
+    const val RESET = 80
+    const val SET_CALL_PATH_CONTROL = 110
+    const val PAIRING_MODE = 114
+    const val EQUALIZER = 134
+    const val SET_HEARING_ENHANCEMENTS = 143      // stereo balance 0..32 (16 = centre)
+    const val SET_NOISE_REDUCTION = 152
+    const val NOISE_REDUCTION_MODE_UPDATE = 155   // buds report ANC changes made by touch
+    const val PASS_THROUGH = 159                  // "relieve pressure with ambient sound"
+    const val FIND_MY_EARBUDS_START = 160
+    const val FIND_MY_EARBUDS_STOP = 161
+    const val MUTE_EARBUD = 162
+    const val MUTE_EARBUD_STATUS_UPDATED = 163
+    const val SELF_TEST = 171
+    const val SET_SEAMLESS_CONNECTION = 175
+
     // SPATIAL_AUDIO_CONTROL payloads
     const val SPATIAL_ATTACH = 0
     const val SPATIAL_DETACH = 1
@@ -146,5 +162,106 @@ object BudsProtocol {
         val roll = Math.atan2(2.0 * (z * y + w * x), 1.0 - 2.0 * (x * x + y * y))
         val pitch = Math.asin((2.0 * (y * w - z * x)).coerceIn(-1.0, 1.0))
         return roll to pitch
+    }
+
+    // ------------------------------------------------------------------ status decoding (Buds Live)
+
+    /** Placement of one earbud. */
+    enum class Placement(val label: String) {
+        DISCONNECTED("Not connected"), WEARING("In ear"), IDLE("Out of ear"), IN_CASE("In case"), CLOSED_CASE("In case");
+        companion object { fun of(v: Int) = entries.getOrElse(v) { DISCONNECTED } }
+    }
+
+    val EQ_PRESETS = listOf("Off", "Bass boost", "Soft", "Dynamic", "Clear", "Treble boost")
+
+    data class Status(
+        val revision: Int,
+        val batteryL: Int,
+        val batteryR: Int,
+        val placementL: Placement,
+        val placementR: Placement,
+        /** null when the buds report the case level as unavailable (0 or above 100) */
+        val batteryCase: Int?,
+    )
+
+    data class ExtendedStatus(
+        val status: Status,
+        val equalizer: Int,             // 0 = off, 1..5 = preset
+        val touchLocked: Boolean,
+        val touchL: Int, val touchR: Int,
+        val anc: Boolean,
+        val seamless: Boolean,
+        val relieveAmbient: Boolean?,   // revision >= 5
+        val stereoBalance: Int?,        // revision >= 7, 0..32
+        val callPathControl: Boolean?,  // revision >= 8
+    )
+
+    private fun u(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
+    private fun case(v: Int) = if (v in 1..100) v else null
+
+    /** STATUS_UPDATED (Buds+ and newer layout). */
+    fun parseStatus(p: ByteArray): Status? {
+        if (p.size < 7) return null
+        return Status(u(p, 0), u(p, 1), u(p, 2),
+            Placement.of(u(p, 5) shr 4), Placement.of(u(p, 5) and 0x0F), case(u(p, 6)))
+    }
+
+    /** EXTENDED_STATUS_UPDATED, Buds Live layout (from Galaxy Buds Client's decoder). */
+    fun parseExtendedStatus(p: ByteArray): ExtendedStatus? {
+        if (p.size < 20) return null
+        val rev = u(p, 0)
+        val st = Status(rev, u(p, 2), u(p, 3), Placement.of(u(p, 6) shr 4), Placement.of(u(p, 6) and 0x0F), case(u(p, 7)))
+        return ExtendedStatus(
+            status = st,
+            equalizer = u(p, 9),
+            touchLocked = u(p, 10) != 0,
+            touchL = u(p, 11) shr 4, touchR = u(p, 11) and 0x0F,
+            anc = u(p, 12) == 1,
+            seamless = u(p, 19) == 0,
+            relieveAmbient = if (rev >= 5 && p.size > 21) u(p, 21) == 1 else null,
+            stereoBalance = if (rev >= 7 && p.size > 22) u(p, 22) else null,
+            callPathControl = if (rev >= 8 && p.size > 23) u(p, 23) == 0 else null,
+        )
+    }
+
+    data class Versions(val hardwareL: String, val hardwareR: String, val firmwareL: String, val firmwareR: String,
+                        val touchL: String, val touchR: String)
+
+    /** VERSION_INFO, decoded like Galaxy Buds Client (Buds Live build prefix R180). */
+    fun parseVersions(p: ByteArray): Versions? {
+        if (p.size < 10) return null
+        fun hw(b: Int) = "rev" + (b shr 4).toString(16).uppercase() + "." + (b and 15).toString(16).uppercase()
+        val months = "ABCDEFGHIJKL"; val years = "OPQRSTUVWXYZ"; val rel = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        fun sw(i: Int): String {
+            val variant = if (u(p, i) == 0) "E" else "U"
+            val y = years.getOrNull(u(p, i + 1) shr 4) ?: '?'
+            val m = months.getOrNull(u(p, i + 1) and 15) ?: '?'
+            val r = rel.getOrNull(u(p, i + 2)) ?: '?'
+            return "R180XX${variant}0A$y$m$r"
+        }
+        return Versions(hw(u(p, 0)), hw(u(p, 1)), sw(2), sw(5), u(p, 8).toString(16), u(p, 9).toString(16))
+    }
+
+    /** SELF_TEST result: list of (check name, passed). */
+    fun parseSelfTest(p: ByteArray): List<Pair<String, Boolean>>? {
+        if (p.size < 4) return null
+        val d = u(p, 0) or (u(p, 1) shl 8) or (u(p, 2) shl 16) or (u(p, 3) shl 24)
+        fun ok(bit: Int) = (d and (1 shl bit)) == 0
+        fun both(name: String, l: Int, r: Int) = name to (ok(l) && ok(r))
+        return listOf(
+            "Hardware version" to ok(0),
+            "Software version" to ok(1),
+            "Touch firmware version" to ok(2),
+            both("Serial numbers", 3, 4),
+            both("Bluetooth addresses", 5, 6),
+            "Accelerometer (left)" to (ok(7) && ok(8) && ok(9)),
+            "Accelerometer (right)" to (ok(10) && ok(11) && ok(12)),
+            "Proximity sensor (left)" to ok(13),
+            "Proximity sensor (right)" to ok(14),
+            both("Temperature sensors", 15, 16),
+            "Battery level, voltage, current (left)" to (ok(17) && ok(18) && ok(19)),
+            "Battery level, voltage, current (right)" to (ok(20) && ok(21) && ok(22)),
+            both("Case lid (hall) sensors", 23, 24),
+        )
     }
 }

@@ -104,8 +104,9 @@ class LogicTest {
     private val C = GestureDetector.Mode.IN_CALL
     private val NOD = GestureDetector.Gesture.NOD
     private val SHAKE = GestureDetector.Gesture.SHAKE
-    private val ARMED = GestureDetector.Gesture.TILT_ARMED
-    private val HANGUP = GestureDetector.Gesture.TILT_NOD
+    private val TICK = GestureDetector.Gesture.TILT_TICK
+    private val HANGUP = GestureDetector.Gesture.TILT_HANGUP
+    private val CANCEL = GestureDetector.Gesture.TILT_CANCEL
 
     @Test fun stillDoesNothing() { for (m in listOf(D, S, C)) assertEquals(emptyList<Any>(), run(10.0, m)) }
     @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
@@ -126,23 +127,26 @@ class LogicTest {
         assertEquals(emptyList<Any>(), run(10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
     }
 
-    @Test fun tiltLeftThenNodHangsUp() = assertEquals(listOf(ARMED, HANGUP),
-        run(10.0, C, tilt = { hold(it, 3.0, 5.5, 0.5) }, nod = dip(4.6, 1, 0.3, 0.5)))
+    @Test fun tiltLeftHeld3sHangsUpWithBeeps() = assertEquals(listOf(TICK, TICK, HANGUP),
+        run(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
 
-    @Test fun tiltLeftWithoutNodOnlyBeeps() = assertEquals(listOf(ARMED),
-        run(10.0, C, tilt = { hold(it, 3.0, 5.5, 0.5) }))
+    @Test fun holdingLongerStillHangsUpOnlyOnce() = assertEquals(listOf(TICK, TICK, HANGUP),
+        run(14.0, C, tilt = { hold(it, 3.0, 11.0, 0.5) }))
 
-    @Test fun tiltRightThenNodDoesNothing() = assertEquals(emptyList<Any>(),
-        run(10.0, C, tilt = { hold(it, 3.0, 5.5, -0.5) }, nod = dip(4.6, 1, 0.3, 0.5)))
+    @Test fun straighteningUpEarlyCancels() = assertEquals(listOf(TICK, TICK, CANCEL),
+        run(10.0, C, tilt = { hold(it, 3.0, 5.6, 0.5) }))
 
-    @Test fun briefListeningTiltPlusNodDoesNothing() = assertEquals(emptyList<Any>(),
-        run(10.0, C, tilt = { hold(it, 3.0, 3.6, 0.5) }, nod = dip(3.7, 1, 0.3, 0.5)))
+    @Test fun tiltRightDoesNothing() = assertEquals(emptyList<Any>(),
+        run(10.0, C, tilt = { hold(it, 3.0, 7.0, -0.5) }))
+
+    @Test fun briefListeningTiltDoesNothing() = assertEquals(emptyList<Any>(),
+        run(10.0, C, tilt = { hold(it, 3.0, 3.7, 0.5) }))
 
     @Test fun nodsAndShakesWhileTalkingDoNothing() = assertEquals(emptyList<Any>(),
         run(10.0, C, nod = dip(2.0, 2, 0.35, 0.5), turn = osc(5.0, 2, 0.8, 0.6)))
 
-    @Test fun slowDriftIntoTiltDoesNotArm() = assertEquals(emptyList<Any>(),
-        run(14.0, C, tilt = { t -> ramp(t, 2.0, 6.0, 0.0, 0.5) }, nod = dip(9.0, 1, 0.3, 0.5)))
+    @Test fun slowDriftIntoTiltDoesNothing() = assertEquals(emptyList<Any>(),
+        run(14.0, C, tilt = { t -> ramp(t, 2.0, 6.0, 0.0, 0.5) }))
 
     // The real screenshots, projected onto the head axes
     private fun angles(b: DoubleArray, q: DoubleArray): Triple<Double, Double, Double> {
@@ -200,21 +204,58 @@ class LogicTest {
     @Test fun holdBothBuds() {
         val h = HoldCombiner()
         assertEquals(null, h.onHold(HoldCombiner.Side.LEFT, 10.0))
-        assertEquals(HoldCombiner.Result.Both, h.onHold(HoldCombiner.Side.RIGHT, 10.6))
-        assertEquals(null, h.due(11.2))
+        assertEquals(HoldCombiner.Result.Both, h.onHold(HoldCombiner.Side.RIGHT, 11.6))   // relayed bud arrives late
+        assertEquals(null, h.due(12.5))
     }
 
     @Test fun holdOneBud() {
         val h = HoldCombiner()
         assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 10.0))
-        assertEquals(null, h.due(10.5))
-        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.RIGHT), h.due(11.0))
+        assertEquals(null, h.due(11.0))
+        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.RIGHT), h.due(12.0))
     }
 
     @Test fun holdsTooFarApartAreTwoSingles() {
         val h = HoldCombiner()
         h.onHold(HoldCombiner.Side.LEFT, 10.0)
-        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.LEFT), h.due(11.0))
-        assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 12.5))
+        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.LEFT), h.due(12.0))
+        assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 13.5))
+    }
+
+    // ------------------------------------------------------------ Buds Live status decoding
+
+    private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+
+    @Test fun extendedStatusBudsLiveLayout() {
+        // 25-byte Buds Live status (revision 9), built from Galaxy Buds Client's byte layout
+        val p = bytes(9, 0, 97, 94, 1, 0, 0x12, 101, 0, 1, 0, 0x56, 1, 0, 0, 0, 0, 0, 0, 0, 3, 1, 16, 0, 1)
+        val e = BudsProtocol.parseExtendedStatus(p)!!
+        assertEquals(97, e.status.batteryL); assertEquals(94, e.status.batteryR)
+        assertEquals(BudsProtocol.Placement.WEARING, e.status.placementL)
+        assertEquals(BudsProtocol.Placement.IDLE, e.status.placementR)
+        assertEquals(null, e.status.batteryCase)          // 101 = "not available", not 101 %
+        assertEquals(1, e.equalizer)                      // Bass boost
+        assertEquals(5, e.touchL); assertEquals(6, e.touchR)
+        assertTrue(e.anc); assertTrue(e.seamless)
+        assertEquals(true, e.relieveAmbient); assertEquals(16, e.stereoBalance); assertEquals(true, e.callPathControl)
+    }
+
+    @Test fun caseBatteryValidValueKept() {
+        val s = BudsProtocol.parseStatus(bytes(9, 80, 81, 1, 0, 0x33, 64))!!
+        assertEquals(64, s.batteryCase)
+        assertEquals(BudsProtocol.Placement.IN_CASE, s.placementL)
+        assertEquals(null, BudsProtocol.parseStatus(bytes(9, 80, 81, 1, 0, 0x33, 0))!!.batteryCase)
+    }
+
+    @Test fun versionDecoding() {
+        val v = BudsProtocol.parseVersions(bytes(0x11, 0x11, 1, 0x56, 10, 1, 0x56, 10, 0x2a, 0x2a))!!
+        assertEquals("rev1.1", v.hardwareL)
+        assertEquals("R180XXU0ATGA", v.firmwareL)   // year index 5 = T, month 6 = G, release 10 = A
+    }
+
+    @Test fun selfTestAllPassAndOneFail() {
+        assertTrue(BudsProtocol.parseSelfTest(bytes(0, 0, 0, 0))!!.all { it.second })
+        val r = BudsProtocol.parseSelfTest(bytes(0, 0x60, 0, 0))!!   // bits 13+14 = proximity L+R failed
+        assertEquals(listOf("Proximity sensor (left)", "Proximity sensor (right)"), r.filter { !it.second }.map { it.first })
     }
 }
