@@ -18,6 +18,7 @@ object AppState {
     @Volatile var samplesPerSec = 0.0
     @Volatile var nodDev = 0.0
     @Volatile var shakeDev = 0.0
+    @Volatile var tiltDev = 0.0
     @Volatile var serviceRunning = false
     /** null = unknown (buds not connected yet) */
     @Volatile var touchLocked: Boolean? = null
@@ -69,6 +70,23 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("holdDeclines", true)
         set(v) = p.edit().putBoolean("holdDeclines", v).apply()
 
+    /** In a call: tilt head left (hold) -> beep -> nod = hang up */
+    var tiltHangUp: Boolean
+        get() = p.getBoolean("tiltHangUp", true)
+        set(v) = p.edit().putBoolean("tiltHangUp", v).apply()
+
+    var bothHoldLocks: Boolean
+        get() = p.getBoolean("bothHoldLocks", true)
+        set(v) = p.edit().putBoolean("bothHoldLocks", v).apply()
+
+    var leftHold: HoldAction
+        get() = HoldAction.from(p.getString("leftHold", null), HoldAction.VOLUME_DOWN)
+        set(v) = p.edit().putString("leftHold", v.name).apply()
+
+    var rightHold: HoldAction
+        get() = HoldAction.from(p.getString("rightHold", null), HoldAction.VOLUME_UP)
+        set(v) = p.edit().putString("rightHold", v.name).apply()
+
     var startOnBoot: Boolean
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
@@ -82,5 +100,18 @@ class Settings(ctx: Context) {
         0 -> 0.25 to 0.50
         2 -> 0.13 to 0.25
         else -> 0.18 to 0.35
+    }
+}
+
+/** What a single touch & hold does (buds in "Other" mode). */
+enum class HoldAction(val label: String) {
+    VOLUME_DOWN("Volume down"),
+    VOLUME_UP("Volume up"),
+    PLAY_PAUSE("Play / pause"),
+    ASSISTANT("Assistant"),
+    NONE("Nothing");
+
+    companion object {
+        fun from(name: String?, default: HoldAction) = entries.firstOrNull { it.name == name } ?: default
     }
 }

@@ -5,8 +5,13 @@ Head gestures and safer call controls for **Galaxy Buds Live** — works with **
 | Situation | Touch | Head |
 |---|---|---|
 | Call ringing | Double tap = answer · Touch & hold = decline | Nod once = answer · Shake once = decline |
-| In a call | Double tap = end call | Nothing (nodding/shaking while you talk is safe) |
-| Music | (Buds' normal controls) | Nod twice = play · Shake twice = pause |
+| In a call | Double tap = end call | Tilt head left & hold ~1 s → beep → nod once = hang up |
+| Music | Buds' normal controls | Nod twice = play · Shake twice = pause |
+| Any time | Touch & hold left / right = your choice (volume, assistant, play/pause) · **Both buds together = lock phone** | |
+
+Nods, turns and tilts are measured as separate 3D rotations (calibrated from real Buds Live
+readings), so tilting your head is never mistaken for a nod. Ordinary nodding and shaking while you
+talk never ends a call.
 
 Regular phone calls already work with the Buds' own touch controls. For **WhatsApp and other app
 calls**, the app catches the Buds' taps and presses the call's Answer / Decline / Hang up buttons.
@@ -19,9 +24,11 @@ Looking down at the phone, looking around, or crossing a street doesn't answer o
 3. Open **Buds Gestures**:
    - **Grant permissions** (Bluetooth, phone, notifications).
    - **Allow notification access.** Android blocks this for sideloaded apps at first: if the switch is greyed out, go to Settings → Apps → Buds Gestures → ⋮ (top right) → **Allow restricted settings**, then try again.
+   - Optional: **Allow Accessibility** (only needed for "both buds = lock phone" and opening the assistant).
+     Same "Allow restricted settings" step applies if it's greyed out.
    - Tap **Start**. Status should change to *Connected to Galaxy Buds Live…* and the head-tracking rate should be above 0.
-   - Optional: tap **Set buds' touch & hold to "Other"** so touch & hold can decline WhatsApp calls
-     (in that mode touch & hold no longer switches noise control).
+   - Tap **Set buds' touch & hold to "Other"** – needed for decline-by-hold, the left/right hold
+     actions and both-buds lock (in that mode touch & hold no longer switches noise control).
 4. It starts in **Test mode**: everything is only listed under *Activity* (with a short beep for gestures);
    nothing is answered, declined or paused. Try nods and shakes, then have someone **WhatsApp-call you**
    and double tap / touch & hold. The *Activity* list shows which earbud buttons reached the app

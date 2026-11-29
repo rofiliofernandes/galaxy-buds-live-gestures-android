@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SysSettings
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -54,6 +55,9 @@ class MainActivity : Activity() {
         root.addView(button("Allow notification access (for calls & music)") {
             startActivity(Intent(SysSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
+        root.addView(button("Allow Accessibility (to lock the phone & open the assistant)") {
+            startActivity(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
         startStop = button("Start") {
             if (AppState.serviceRunning) GestureService.stop(this)
             else if (!hasPermissions()) toast("Grant the permissions first")
@@ -77,6 +81,7 @@ class MainActivity : Activity() {
         root.addView(switch("Test mode – only show detected gestures, don't act", settings.testMode) { settings.testMode = it })
         root.addView(switch("Ringing call: nod once = answer, shake once = decline", settings.callGestures) { settings.callGestures = it })
         root.addView(switch("Music: nod twice = play, shake twice = pause", settings.mediaGestures) { settings.mediaGestures = it })
+        root.addView(switch("In a call: tilt head left & hold → beep → nod = hang up", settings.tiltHangUp) { settings.tiltHangUp = it })
         root.addView(text("Sensitivity"))
         root.addView(RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
@@ -101,6 +106,15 @@ class MainActivity : Activity() {
             "Note: in \"Other\" mode, touch & hold no longer switches noise control."))
         root.addView(button("Set buds' touch & hold to \"Other\"") { setTouch(true) })
         root.addView(button("Restore touch & hold to noise control") { setTouch(false) })
+
+        root.addView(header("4 · Touch & hold actions (\"Other\" mode)"))
+        root.addView(text("A single hold acts about 1 s after the buds register it (the app checks whether " +
+            "the other bud is held too). Volume changes 2 steps per hold."))
+        root.addView(text("Left bud"))
+        root.addView(holdPicker(settings.leftHold) { settings.leftHold = it })
+        root.addView(text("Right bud"))
+        root.addView(holdPicker(settings.rightHold) { settings.rightHold = it })
+        root.addView(switch("Both buds together = lock the phone", settings.bothHoldLocks) { settings.bothHoldLocks = it })
 
         root.addView(header("Live"))
         liveText = text().apply { typeface = Typeface.MONOSPACE }; root.addView(liveText)
@@ -131,7 +145,9 @@ class MainActivity : Activity() {
         val notifAccess = CallNotificationListener.isEnabled(this)
         setupText.text = buildString {
             append(if (hasPermissions()) "✓ Permissions granted\n" else "✗ Permissions missing\n")
-            append(if (notifAccess) "✓ Notification access on" else "✗ Notification access off (needed for calls & music)")
+            append(if (notifAccess) "✓ Notification access on\n" else "✗ Notification access off (needed for calls & music)\n")
+            append(if (LockService.isEnabled(this@MainActivity)) "✓ Accessibility on (lock & assistant)"
+                   else "✗ Accessibility off (only needed to lock the phone / open the assistant)")
         }
         startStop.text = if (AppState.serviceRunning) "Stop" else "Start"
         lockButton.text = when (AppState.touchLocked) {
@@ -151,8 +167,8 @@ class MainActivity : Activity() {
             }
             if (settings.testMode) append("  ·  TEST MODE")
         }
-        liveText.text = "head tracking  %.1f samples/s\nnod   %+.2f\nshake %+.2f".format(
-            AppState.samplesPerSec, AppState.nodDev, AppState.shakeDev)
+        liveText.text = "head tracking  %.1f samples/s\nnod   %+.2f\nturn  %+.2f\ntilt  %+.2f  (left +)".format(
+            AppState.samplesPerSec, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
         logText.text = AppState.logText().ifEmpty { "Nothing yet" }
     }
 
@@ -169,6 +185,14 @@ class MainActivity : Activity() {
         text = s; isAllCaps = false; setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
+    private fun holdPicker(current: HoldAction, onPick: (HoldAction) -> Unit) = RadioGroup(this).apply {
+        orientation = RadioGroup.VERTICAL
+        HoldAction.entries.forEachIndexed { i, a ->
+            addView(RadioButton(this@MainActivity).apply { text = a.label; id = View.generateViewId(); tag = a; isChecked = a == current })
+        }
+        setOnCheckedChangeListener { group, id -> (group.findViewById<RadioButton>(id)?.tag as? HoldAction)?.let(onPick) }
+    }
+
     @Suppress("DEPRECATION")
     private fun switch(s: String, value: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
         text = s; isChecked = value; setPadding(0, dp(8), 0, dp(8))

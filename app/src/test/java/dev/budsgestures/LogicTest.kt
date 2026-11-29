@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.sqrt
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -57,38 +57,113 @@ class LogicTest {
 
     private fun <T> assertNotNullAndGet(v: T?): T { assertNotNull(v); return v!! }
 
-    // ------------------------------------------------------------ gestures
+    // ------------------------------------------------------------ gestures (3D head axes)
 
     private val rng = java.util.Random(1)
-    private fun wrap(a: Double) = atan2(sin(a), cos(a))
-    private fun run(dur: Double, r: (Double) -> Double, p: (Double) -> Double): List<GestureDetector.Gesture> {
+    private val base = doubleArrayOf(0.0035, 0.7647, -0.6279, -0.1319)   // w,x,y,z from the user's screenshot
+
+    private fun mulQ(a: DoubleArray, b: DoubleArray) = doubleArrayOf(
+        a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3], a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],
+        a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1], a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0])
+
+    /** Head pose = base rotated (in the earbud frame) by turn/nod/tilt angles in radians. */
+    private fun pose(turn: Double, nod: Double, tilt: Double): DoubleArray {
+        val v = DoubleArray(3) { GestureDetector.TURN_LEFT[it] * turn + GestureDetector.NOD_DOWN[it] * nod + GestureDetector.TILT_LEFT[it] * tilt }
+        val a = sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])
+        val d = if (a < 1e-12) doubleArrayOf(1.0, 0.0, 0.0, 0.0)
+                else doubleArrayOf(cos(a/2), v[0]/a*sin(a/2), v[1]/a*sin(a/2), v[2]/a*sin(a/2))
+        val n = doubleArrayOf(1.0, rng.nextGaussian()*0.003, rng.nextGaussian()*0.003, rng.nextGaussian()*0.003)
+        return mulQ(mulQ(base, d), n)
+    }
+
+    private fun run(dur: Double, mode: GestureDetector.Mode,
+                    turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }
+    ): List<GestureDetector.Gesture> {
         val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
         var i = 0
         while (i / 20.0 < dur) {
             val t = i / 20.0
-            det.feed(t, wrap(r(t) + rng.nextGaussian() * 0.01), p(t) + rng.nextGaussian() * 0.01)?.let { out += it }
+            val q = pose(turn(t), nod(t), tilt(t))
+            det.feed(t, q[1], q[2], q[3], q[0], mode)?.let { out += it }
             i++
         }
         return out
     }
-    private val r0 = 2.95; private val p0 = 0.2
+
     private fun osc(t0: Double, n: Int, a: Double, per: Double) =
         { t: Double -> if (t in t0..t0 + n * per) a * sin(2 * PI * (t - t0) / per) else 0.0 }
     private fun dip(t0: Double, n: Int, a: Double, per: Double) =
-        { t: Double -> if (t in t0..t0 + n * per) -a * sin(PI * (t - t0) / per).pow(2) else 0.0 }
+        { t: Double -> if (t in t0..t0 + n * per) a * sin(PI * (t - t0) / per).pow(2) else 0.0 }
+    private fun ramp(t: Double, t0: Double, d: Double, a: Double, b: Double) =
+        if (t < t0) a else if (t > t0 + d) b else a + (b - a) * (1 - cos(PI * (t - t0) / d)) / 2
+    private fun hold(t: Double, t0: Double, t1: Double, a: Double) =   // move to a, hold, move back
+        if (t < t1) ramp(t, t0, 0.3, 0.0, a) else ramp(t, t1, 0.3, a, 0.0)
 
-    @Test fun stillDoesNothing() = assertEquals(emptyList<Any>(), run(10.0, { r0 }, { p0 }))
-    @Test fun doubleShake() = assertEquals(listOf(GestureDetector.Gesture.SHAKE), run(8.0, { r0 + osc(3.0, 2, 0.8, 0.6)(it) }, { p0 }))
-    @Test fun doubleNod() = assertEquals(listOf(GestureDetector.Gesture.NOD), run(8.0, { r0 }, { p0 + dip(3.0, 2, 0.35, 0.5)(it) }))
-    @Test fun singleNodIgnored() = assertEquals(emptyList<Any>(), run(8.0, { r0 }, { p0 + dip(3.0, 1, 0.35, 0.5)(it) }))
-    @Test fun singleNodOvershootIgnored() = assertEquals(emptyList<Any>(), run(8.0, { r0 }, { p0 + osc(3.0, 1, 0.3, 0.6)(it) }))
-    @Test fun lookingAsideIgnored() = assertEquals(emptyList<Any>(), run(10.0, { r0 + if (it > 3 && it < 6) -1.0 else 0.0 }, { p0 }))
+    private val D = GestureDetector.Mode.DOUBLE
+    private val S = GestureDetector.Mode.SINGLE
+    private val C = GestureDetector.Mode.IN_CALL
+    private val NOD = GestureDetector.Gesture.NOD
+    private val SHAKE = GestureDetector.Gesture.SHAKE
+    private val ARMED = GestureDetector.Gesture.TILT_ARMED
+    private val HANGUP = GestureDetector.Gesture.TILT_NOD
 
-    @Test fun usersRecordedShake() {
-        val video = listOf(0.2 to 2.25, 0.3 to 2.25, 0.8 to 3.03, 1.0 to 3.07, 1.2 to 2.23, 1.3 to 1.38, 1.6 to 1.00,
-            1.8 to 1.65, 1.9 to 2.60, 2.0 to -3.03, 2.2 to -2.99, 2.6 to 1.16, 2.7 to 1.03, 2.8 to 1.02)
+    @Test fun stillDoesNothing() { for (m in listOf(D, S, C)) assertEquals(emptyList<Any>(), run(10.0, m)) }
+    @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
+    @Test fun doubleNod() = assertEquals(listOf(NOD), run(8.0, D, nod = dip(3.0, 2, 0.35, 0.5)))
+    @Test fun singleNodIgnoredForMusic() = assertEquals(emptyList<Any>(), run(8.0, D, nod = dip(3.0, 1, 0.35, 0.5)))
+    @Test fun lookingAsideIgnored() = assertEquals(emptyList<Any>(), run(10.0, D, turn = { hold(it, 3.0, 6.0, 1.0) }))
+
+    @Test fun singleNodAnswers() = assertEquals(listOf(NOD), run(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
+    @Test fun singleShakeDeclines() = assertEquals(listOf(SHAKE), run(8.0, S, turn = osc(3.0, 1, 0.6, 0.7)))
+    @Test fun lookingDownAtPhoneDoesNotAnswer() = assertEquals(emptyList<Any>(), run(10.0, S, nod = { hold(it, 3.0, 5.0, 0.6) }))
+    @Test fun crossingStreetDoesNotDecline() = assertEquals(emptyList<Any>(), run(10.0, S, turn = { t ->
+        when { t < 4.4 -> ramp(t, 3.0, 0.4, 0.0, 1.0); t < 5.8 -> ramp(t, 4.4, 0.5, 1.0, -1.0)
+               t < 7.2 -> ramp(t, 5.8, 0.5, -1.0, 1.0); else -> ramp(t, 7.2, 0.4, 1.0, 0.0) } }))
+
+    // The bug the new axes fix: tilting the head side to side must not count as nodding.
+    @Test fun tiltingSideToSideIsNotANod() {
+        assertEquals(emptyList<Any>(), run(10.0, D, tilt = osc(3.0, 3, 0.45, 1.2)))
+        assertEquals(emptyList<Any>(), run(10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
+    }
+
+    @Test fun tiltLeftThenNodHangsUp() = assertEquals(listOf(ARMED, HANGUP),
+        run(10.0, C, tilt = { hold(it, 3.0, 5.5, 0.5) }, nod = dip(4.6, 1, 0.3, 0.5)))
+
+    @Test fun tiltLeftWithoutNodOnlyBeeps() = assertEquals(listOf(ARMED),
+        run(10.0, C, tilt = { hold(it, 3.0, 5.5, 0.5) }))
+
+    @Test fun tiltRightThenNodDoesNothing() = assertEquals(emptyList<Any>(),
+        run(10.0, C, tilt = { hold(it, 3.0, 5.5, -0.5) }, nod = dip(4.6, 1, 0.3, 0.5)))
+
+    @Test fun briefListeningTiltPlusNodDoesNothing() = assertEquals(emptyList<Any>(),
+        run(10.0, C, tilt = { hold(it, 3.0, 3.6, 0.5) }, nod = dip(3.7, 1, 0.3, 0.5)))
+
+    @Test fun nodsAndShakesWhileTalkingDoNothing() = assertEquals(emptyList<Any>(),
+        run(10.0, C, nod = dip(2.0, 2, 0.35, 0.5), turn = osc(5.0, 2, 0.8, 0.6)))
+
+    @Test fun slowDriftIntoTiltDoesNotArm() = assertEquals(emptyList<Any>(),
+        run(14.0, C, tilt = { t -> ramp(t, 2.0, 6.0, 0.0, 0.5) }, nod = dip(9.0, 1, 0.3, 0.5)))
+
+    // The real screenshots, projected onto the head axes
+    private fun angles(b: DoubleArray, q: DoubleArray): Triple<Double, Double, Double> {
         val det = GestureDetector()
-        assertEquals(GestureDetector.Gesture.SHAKE, video.firstNotNullOfOrNull { (t, r) -> det.feed(t, r, 0.15) })
+        det.feed(0.0, b[1], b[2], b[3], b[0])
+        // jump straight to q while "still" (dt = 0 keeps the baseline where it was)
+        det.feed(0.0, q[1], q[2], q[3], q[0])
+        return Triple(det.shakeDeviation, det.nodDeviation, det.tiltAngle)
+    }
+
+    @Test fun realScreenshotsSeparateCleanly() {
+        val b1 = doubleArrayOf(0.0035, 0.7647, -0.6279, -0.1319)
+        val b2 = doubleArrayOf(0.0125, 0.6585, -0.7304, -0.1718)
+        val (turnL, nodL, tiltL0) = angles(b1, doubleArrayOf(0.5469, 0.5712, -0.3859, -0.4714))   // turn left
+        val (_, nodD, tiltD) = angles(b1, doubleArrayOf(0.2112, 0.8396, -0.4946, 0.0472))        // nod down
+        val (_, nodTL, tiltL) = angles(b2, doubleArrayOf(0.2146, 0.5142, -0.8254, -0.0691))      // tilt left
+        val (_, _, tiltR) = angles(b2, doubleArrayOf(-0.1341, 0.7757, -0.5841, -0.1898))         // tilt right
+        assertTrue("turn left measured as turn", turnL > 1.2 && abs(nodL) < 0.2 && abs(tiltL0) < 0.2)
+        assertTrue("nod down measured as nod", nodD > 0.5 && abs(tiltD) < 0.15)
+        assertTrue("tilt left measured as tilt, not nod", tiltL > 0.45 && abs(nodTL) < 0.15)
+        assertTrue("tilt right is negative tilt", tiltR < -0.35)
     }
 
     // ------------------------------------------------------------ calls
@@ -122,40 +197,24 @@ class LogicTest {
         assertTrue(!d.onKey(2.5, DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE))
     }
 
-    // ------------------------------------------------------------ single gestures (ringing call)
-
-    private fun runSingle(dur: Double, r: (Double) -> Double, p: (Double) -> Double): List<GestureDetector.Gesture> {
-        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < dur) {
-            val t = i / 20.0
-            det.feed(t, wrap(r(t) + rng.nextGaussian() * 0.01), p(t) + rng.nextGaussian() * 0.01,
-                GestureDetector.Mode.SINGLE)?.let { out += it }
-            i++
-        }
-        return out
+    @Test fun holdBothBuds() {
+        val h = HoldCombiner()
+        assertEquals(null, h.onHold(HoldCombiner.Side.LEFT, 10.0))
+        assertEquals(HoldCombiner.Result.Both, h.onHold(HoldCombiner.Side.RIGHT, 10.6))
+        assertEquals(null, h.due(11.2))
     }
-    private fun ramp(t: Double, t0: Double, d: Double, a: Double, b: Double) =
-        if (t < t0) a else if (t > t0 + d) b else a + (b - a) * (1 - cos(PI * (t - t0) / d)) / 2
 
-    @Test fun singleNodAnswers() = assertEquals(listOf(GestureDetector.Gesture.NOD),
-        runSingle(8.0, { r0 }, { p0 + if (it in 3.0..3.5) -0.35 * sin(PI * (it - 3) / 0.5).pow(2) else 0.0 }))
+    @Test fun holdOneBud() {
+        val h = HoldCombiner()
+        assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 10.0))
+        assertEquals(null, h.due(10.5))
+        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.RIGHT), h.due(11.0))
+    }
 
-    @Test fun singleShakeDeclines() = assertEquals(listOf(GestureDetector.Gesture.SHAKE),
-        runSingle(8.0, { r0 + if (it in 3.0..3.7) 0.6 * sin(2 * PI * (it - 3) / 0.7) else 0.0 }, { p0 }))
-
-    @Test fun lookingDownAtPhoneDoesNotAnswer() = assertEquals(emptyList<Any>(),
-        runSingle(10.0, { r0 }, { if (it < 5) ramp(it, 3.0, 0.4, p0, p0 - 0.6) else ramp(it, 5.0, 0.4, p0 - 0.6, p0) }))
-
-    @Test fun crossingStreetDoesNotDecline() = assertEquals(emptyList<Any>(), runSingle(10.0, { t ->
-        when {
-            t < 4.4 -> ramp(t, 3.0, 0.4, r0, r0 + 1.0)
-            t < 5.8 -> ramp(t, 4.4, 0.5, r0 + 1.0, r0 - 1.0)
-            t < 7.2 -> ramp(t, 5.8, 0.5, r0 - 1.0, r0 + 1.0)
-            else -> ramp(t, 7.2, 0.4, r0 + 1.0, r0)
-        }
-    }, { p0 }))
-
-    @Test fun smallTalkingNodsIgnored() = assertEquals(emptyList<Any>(),
-        runSingle(10.0, { r0 }, { p0 + if (it in 3.0..5.0) -0.12 * sin(PI * (it - 3) / 0.5).pow(2) else 0.0 }))
+    @Test fun holdsTooFarApartAreTwoSingles() {
+        val h = HoldCombiner()
+        h.onHold(HoldCombiner.Side.LEFT, 10.0)
+        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.LEFT), h.due(11.0))
+        assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 12.5))
+    }
 }

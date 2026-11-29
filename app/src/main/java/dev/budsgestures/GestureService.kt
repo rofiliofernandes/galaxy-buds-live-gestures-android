@@ -52,6 +52,7 @@ class GestureService : Service(), BudsLink.Listener {
     private val main = Handler(Looper.getMainLooper())
     private val detector = GestureDetector()
     private val doubleTap = DoubleTapDetector()
+    private val holds = HoldCombiner()
     private var tone: ToneGenerator? = null
     private var session: MediaSession? = null
     private var silence: AudioTrack? = null
@@ -122,13 +123,17 @@ class GestureService : Service(), BudsLink.Listener {
     // ---------------------------------------------------- BudsLink events (background thread)
 
     override fun onQuaternion(q: FloatArray) {
-        val (roll, pitch) = BudsProtocol.rollPitch(q)
-        val mode = if (AppState.callState == CallState.RINGING) GestureDetector.Mode.SINGLE else GestureDetector.Mode.DOUBLE
-        val g = detector.feed(now(), roll, pitch, mode)
+        val mode = when (AppState.callState) {
+            CallState.RINGING -> GestureDetector.Mode.SINGLE
+            CallState.IN_CALL -> GestureDetector.Mode.IN_CALL
+            CallState.IDLE -> GestureDetector.Mode.DOUBLE
+        }
+        val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
         val ms = SystemClock.elapsedRealtime()
         if (ms - lastUiMs > 200) {
             AppState.nodDev = detector.nodDeviation
             AppState.shakeDev = detector.shakeDeviation
+            AppState.tiltDev = detector.tiltAngle
             AppState.changed()
             lastUiMs = ms
         }
@@ -139,13 +144,28 @@ class GestureService : Service(), BudsLink.Listener {
 
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
 
-    // ---------------------------------------------------- actions (main thread)
+    // ---------------------------------------------------- head gestures (main thread)
 
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
-        val nod = g == GestureDetector.Gesture.NOD
-        val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
         val state = AppState.callState
 
+        // In a call: tilt left (hold) -> beep -> nod -> hang up
+        if (g == GestureDetector.Gesture.TILT_ARMED) {
+            if (!settings.tiltHangUp) return
+            AppState.log("Head tilted left – nod within 2 s to hang up")
+            beep(ToneGenerator.TONE_PROP_BEEP2, 200, AudioManager.STREAM_VOICE_CALL)
+            return
+        }
+        if (g == GestureDetector.Gesture.TILT_NOD) {
+            if (!settings.tiltHangUp) return
+            if (settings.testMode) { AppState.log("Tilt + nod – would hang up (test mode)"); return }
+            val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
+            AppState.log("Tilt + nod → $r"); updateNotification(r)
+            return
+        }
+
+        val nod = g == GestureDetector.Gesture.NOD
+        val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
         if (settings.testMode) {
             val would = when (state) {
                 CallState.RINGING -> if (nod) "answer" else "decline"
@@ -161,7 +181,7 @@ class GestureService : Service(), BudsLink.Listener {
 
         val result: String? = when (state) {
             CallState.RINGING -> if (!settings.callGestures) null else if (nod) listener.answer() else listener.decline()
-            CallState.IN_CALL -> null   // nodding/shaking while talking is normal – never act on it
+            CallState.IN_CALL -> null
             CallState.IDLE -> when {
                 !settings.mediaGestures -> null
                 nod -> if (listener.isPlaying()) null else listener.play()
@@ -172,21 +192,67 @@ class GestureService : Service(), BudsLink.Listener {
         result?.let { updateNotification(it) }
     }
 
-    private fun onHold(side: String) {
+    // ---------------------------------------------------- touch & hold ("Other" mode)
+
+    private fun onHold(sideName: String) {
+        if (now() - lastWearChange < WEAR_IGNORE_S) {
+            AppState.log("Touch & hold ignored (earbud was being adjusted)")
+            return
+        }
+        val side = if (sideName == "left") HoldCombiner.Side.LEFT else HoldCombiner.Side.RIGHT
+        val immediate = holds.onHold(side, now())
+        if (immediate != null) { onHoldResult(immediate); return }
+        main.postDelayed({ holds.due(now())?.let { onHoldResult(it) } }, 1050)
+    }
+
+    private fun onHoldResult(r: HoldCombiner.Result) {
         val state = AppState.callState
         val appCall = AppState.callApp?.let { !isPhoneApp(it) } ?: false
-        when {
-            state != CallState.RINGING || !appCall ->
-                AppState.log("Touch & hold ($side) – no app call ringing, ignored")
-            !settings.holdDeclines ->
-                AppState.log("Touch & hold ($side) – decline by touch & hold is off")
-            now() - lastWearChange < WEAR_IGNORE_S ->
-                AppState.log("Touch & hold ignored (earbud was being adjusted)")
-            settings.testMode ->
-                AppState.log("Touch & hold ($side) – would decline (test mode)")
-            else -> {
-                val r = CallNotificationListener.instance?.decline() ?: "Couldn't decline (notification access off)"
-                AppState.log("Touch & hold → $r"); updateNotification(r)
+        when (r) {
+            is HoldCombiner.Result.Both -> {
+                if (state != CallState.IDLE) { AppState.log("Both buds held – ignored during a call"); return }
+                if (!settings.bothHoldLocks) { AppState.log("Both buds held – lock is switched off"); return }
+                if (settings.testMode) { AppState.log("Both buds held – would lock the phone (test mode)"); return }
+                val ok = LockService.instance?.lockScreen() ?: false
+                AppState.log(if (ok) "Both buds held → phone locked" else "Both buds held – turn on the Accessibility permission to lock")
+            }
+            is HoldCombiner.Result.Single -> {
+                val sideName = if (r.side == HoldCombiner.Side.LEFT) "left" else "right"
+                if (state == CallState.RINGING && appCall && settings.holdDeclines) {
+                    if (settings.testMode) { AppState.log("Touch & hold ($sideName) – would decline (test mode)"); return }
+                    val res = CallNotificationListener.instance?.decline() ?: "Couldn't decline (notification access off)"
+                    AppState.log("Touch & hold → $res"); updateNotification(res); return
+                }
+                val action = if (r.side == HoldCombiner.Side.LEFT) settings.leftHold else settings.rightHold
+                if (state != CallState.IDLE && action != HoldAction.VOLUME_UP && action != HoldAction.VOLUME_DOWN) {
+                    AppState.log("Touch & hold ($sideName) – ignored during a call"); return
+                }
+                if (settings.testMode) { AppState.log("Touch & hold ($sideName) – would ${action.label.lowercase()} (test mode)"); return }
+                AppState.log("Touch & hold ($sideName) → ${runHoldAction(action, state)}")
+            }
+        }
+    }
+
+    private fun runHoldAction(action: HoldAction, state: CallState): String {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val stream = if (state == CallState.IDLE) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL
+        return when (action) {
+            HoldAction.NONE -> "nothing"
+            HoldAction.VOLUME_UP, HoldAction.VOLUME_DOWN -> {
+                val dir = if (action == HoldAction.VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                repeat(2) { am.adjustStreamVolume(stream, dir, if (it == 1) AudioManager.FLAG_SHOW_UI else 0) }
+                action.label
+            }
+            HoldAction.PLAY_PAUSE -> {
+                val l = CallNotificationListener.instance ?: return "notification access off"
+                if (l.isPlaying()) l.pause() else l.play()
+            }
+            HoldAction.ASSISTANT -> {
+                val ctx: Context = LockService.instance ?: this
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "assistant opened"
+                } catch (e: Exception) { "couldn't open the assistant: ${e.message}" }
             }
         }
     }

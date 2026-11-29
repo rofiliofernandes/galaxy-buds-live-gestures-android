@@ -1,91 +1,201 @@
 package dev.budsgestures
 
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
+import kotlin.math.acos
 import kotlin.math.min
-import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Detects head nods and shakes. On Buds Live, nodding moves "pitch" and shaking moves
- * "roll" (roll can wrap at +-pi). Pure Kotlin, tested on the JVM.
+ * Detects head gestures from the Buds' orientation quaternion. Pure Kotlin, tested on the JVM.
  *
- * Two modes:
- *  - SINGLE (while a call is ringing): one quick nod (down and straight back up) or one
- *    quick shake (a swing to each side). Looking down at the phone and staying there, or
- *    turning to look at something, does not count.
- *  - DOUBLE (music): two nods / two shakes, so normal head movement never triggers it.
+ * Measured on the user's Buds Live (screenshots of nods, turns and tilts), head movements are
+ * rotations about three distinct axes in the earbud's sensor frame:
+ *   turn (shake) ≈ X axis, nod ≈ diagonal in Y/Z, tilt (ear to shoulder) ≈ another Y/Z diagonal.
+ * So we measure the rotation since the "resting" pose and project it onto those head axes,
+ * which keeps nods, shakes and tilts apart (the app's roll/pitch values mix them).
+ *
+ * Modes:
+ *  SINGLE  (call ringing): one quick nod (down & back) or one quick shake (swing each way)
+ *  DOUBLE  (music):        two nods / two shakes
+ *  IN_CALL (during call):  only "tilt left, hold ~1 s → beep → nod once" (= hang up)
  */
 class GestureDetector(
-    nodThreshold: Double = 0.18,     // ~10 degrees
-    shakeThreshold: Double = 0.35,   // ~20 degrees
+    nodThreshold: Double = 0.18,     // ~10°
+    shakeThreshold: Double = 0.35,   // ~20°
+    private val tiltThreshold: Double = 0.30,   // ~17° deliberate tilt (casual listening tilt is smaller)
+    private val tiltHold: Double = 0.8,         // seconds the tilt must be held to arm
+    private val armWindow: Double = 2.5,        // seconds to nod after the beep
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
-    enum class Gesture { NOD, SHAKE }
-    enum class Mode { SINGLE, DOUBLE }
+    enum class Gesture { NOD, SHAKE, TILT_ARMED, TILT_NOD }
+    enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
-    private val nod = Axis(nodThreshold, circular = false)
-    private val shake = Axis(shakeThreshold, circular = true)
+    companion object {
+        // Head axes in the sensor frame, from the user's measurements, made mutually
+        // perpendicular (real head axes are), starting from the cleanest one (turn).
+        val TURN_LEFT = norm(doubleArrayOf(-1.0, 0.05, 0.0))
+        val NOD_DOWN = perpendicular(norm(doubleArrayOf(-0.18, 0.86, -0.47)), TURN_LEFT)
+        val TILT_LEFT = perpendicular(perpendicular(norm(doubleArrayOf(-0.20, 0.54, 0.80)), TURN_LEFT), NOD_DOWN)
+
+        private fun perpendicular(v: DoubleArray, to: DoubleArray): DoubleArray {
+            val d = dot(v, to)
+            return norm(DoubleArray(3) { v[it] - d * to[it] })
+        }
+
+        fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+        fun norm(v: DoubleArray): DoubleArray { val n = sqrt(dot(v, v)); return DoubleArray(3) { v[it] / n } }
+    }
+
+    private val nod = Axis(nodThreshold)
+    private val shake = Axis(shakeThreshold)
     private var lastT = Double.NaN
     private var blockedUntil = 0.0
 
+    // Quaternions as (w, x, y, z)
+    private var fastBase: DoubleArray? = null   // follows posture quickly when still (for nods/shakes)
+    private var slowBase: DoubleArray? = null   // follows slowly (so a held tilt stays measurable)
+    private var prevQ: DoubleArray? = null
+    private var speed = 0.0
+
+    private var tiltSince = Double.NaN
+    private var lastUntilted = Double.NEGATIVE_INFINITY
+    private var armedUntil = Double.NEGATIVE_INFINITY
+
     val nodDeviation get() = nod.dev
     val shakeDeviation get() = shake.dev
+    var tiltAngle = 0.0
+        private set
 
     fun setThresholds(nodT: Double, shakeT: Double) { nod.t = nodT; shake.t = shakeT }
 
-    /** Feed one sample (t in seconds). Returns a gesture or null. */
-    fun feed(t: Double, roll: Double, pitch: Double, mode: Mode = Mode.DOUBLE): Gesture? {
+    /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
+    fun feed(t: Double, x: Double, y: Double, z: Double, w: Double, mode: Mode = Mode.DOUBLE): Gesture? {
+        val q = normQ(doubleArrayOf(w, x, y, z))
         val dt = if (lastT.isNaN()) 0.0 else (t - lastT).coerceAtLeast(0.0)
         lastT = t
-        nod.update(t, pitch, dt, window)
-        shake.update(t, roll, dt, window)
+
+        if (fastBase == null) { fastBase = q; slowBase = q; prevQ = q; return null }
+
+        // Angular speed (rad/s), smoothed
+        if (dt > 0) {
+            val inst = angle(rel(prevQ!!, q)) / dt
+            speed += (inst - speed) * min(1.0, dt / 0.15)
+        }
+        prevQ = q
+
+        if (speed < 0.35) {
+            fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
+            slowBase = toward(slowBase!!, q, min(1.0, dt / 8.0))
+        }
+
+        val r = rotVec(rel(fastBase!!, q))
+        nod.update(t, dot(r, NOD_DOWN), window)
+        shake.update(t, dot(r, TURN_LEFT), window)
+        tiltAngle = dot(rotVec(rel(slowBase!!, q)), TILT_LEFT)
+
         if (t < blockedUntil) return null
 
-        val nodReady = if (mode == Mode.SINGLE) nod.quickReturns(t) >= 1 else nod.sameDirectionBeats() >= 2
-        val shakeReady = if (mode == Mode.SINGLE) shake.quickBothWays(t) else shake.sameDirectionBeats() >= 2
-
-        val result = when {
-            nodReady && nod.strength() >= shake.strength() -> Gesture.NOD
-            shakeReady && shake.strength() >= nod.strength() -> Gesture.SHAKE
-            else -> null
+        return when (mode) {
+            Mode.IN_CALL -> inCall(t)
+            Mode.SINGLE, Mode.DOUBLE -> {
+                val single = mode == Mode.SINGLE
+                // A tilt must never count as a nod: skip while the head is clearly tilted.
+                val tilted = abs(tiltAngle) > tiltThreshold * 0.8
+                val nodReady = !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.sameDirectionBeats() >= 2)
+                val shakeReady = if (single) shake.quickBothWays(t) else shake.sameDirectionBeats() >= 2
+                when {
+                    nodReady && nod.strength() >= shake.strength() -> fire(t, Gesture.NOD)
+                    shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
+                    else -> null
+                }
+            }
         }
-        if (result != null) {
-            nod.reset(); shake.reset()
-            blockedUntil = t + cooldown
-        }
-        return result
     }
 
-    private class Axis(var t: Double, val circular: Boolean) {
-        private var base = Double.NaN
-        private var prev = 0.0
-        private var speed = 0.0
+    private fun inCall(t: Double): Gesture? {
+        // 1) Tilt LEFT deliberately (a quick move into the tilt, not a slow drift or a posture
+        //    you've been in for a while) and hold it -> arm (beep)
+        if (tiltAngle < tiltThreshold * 0.4) lastUntilted = t
+        if (t > armedUntil) {
+            if (tiltAngle > tiltThreshold) {
+                if (tiltSince.isNaN()) {
+                    if (t - lastUntilted > 1.0) return null   // didn't move into the tilt deliberately
+                    tiltSince = t
+                }
+                if (t - tiltSince >= tiltHold) {
+                    armedUntil = t + armWindow
+                    tiltSince = Double.NaN
+                    nod.reset()
+                    return Gesture.TILT_ARMED
+                }
+            } else tiltSince = Double.NaN
+            return null
+        }
+        // 2) While armed: one quick nod -> hang up
+        if (nod.quickReturns(t) >= 1 && nod.strength() >= shake.strength()) {
+            armedUntil = Double.NEGATIVE_INFINITY
+            return fire(t, Gesture.TILT_NOD)
+        }
+        return null
+    }
+
+    private fun fire(t: Double, g: Gesture): Gesture {
+        nod.reset(); shake.reset()
+        blockedUntil = t + cooldown
+        return g
+    }
+
+    // ------------------------------------------------------------ quaternion helpers (w, x, y, z)
+
+    private fun normQ(q: DoubleArray): DoubleArray {
+        val n = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
+        return DoubleArray(4) { q[it] / n }
+    }
+
+    private fun mul(a: DoubleArray, b: DoubleArray) = doubleArrayOf(
+        a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+    )
+
+    private fun conj(a: DoubleArray) = doubleArrayOf(a[0], -a[1], -a[2], -a[3])
+
+    /** Rotation from [base] to [q], expressed in the earbud's own frame (shortest way). */
+    private fun rel(base: DoubleArray, q: DoubleArray): DoubleArray {
+        val d = mul(conj(base), q)
+        return if (d[0] < 0) DoubleArray(4) { -d[it] } else d
+    }
+
+    private fun angle(d: DoubleArray) = 2 * acos(d[0].coerceIn(-1.0, 1.0))
+
+    /** Rotation vector (axis × angle, radians). */
+    private fun rotVec(d: DoubleArray): DoubleArray {
+        val s = sqrt(d[1] * d[1] + d[2] * d[2] + d[3] * d[3])
+        if (s < 1e-9) return doubleArrayOf(0.0, 0.0, 0.0)
+        val a = angle(d)
+        return doubleArrayOf(d[1] / s * a, d[2] / s * a, d[3] / s * a)
+    }
+
+    /** Move [a] a fraction [k] toward [b] (normalised linear blend, fine for small steps). */
+    private fun toward(a: DoubleArray, b: DoubleArray, k: Double): DoubleArray {
+        val sign = if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0) -1.0 else 1.0
+        return normQ(DoubleArray(4) { a[it] + (sign * b[it] - a[it]) * k })
+    }
+
+    // ------------------------------------------------------------ per-axis swing counting
+
+    private class Axis(var t: Double) {
         private var dir = 0
         private var excursionStart = 0.0
-        private val beats = ArrayDeque<Pair<Double, Int>>()      // (time, direction) of swings past threshold
-        private val returns = ArrayDeque<Double>()               // times of quick out-and-back movements
+        private val beats = ArrayDeque<Pair<Double, Int>>()
+        private val returns = ArrayDeque<Double>()
         private val peaks = ArrayDeque<Pair<Double, Double>>()
         var dev = 0.0
 
-        private fun wrap(a: Double) = atan2(sin(a), cos(a))
-        private fun diff(a: Double, b: Double) = if (circular) wrap(a - b) else a - b
-
-        fun update(now: Double, value: Double, dt: Double, window: Double) {
-            if (base.isNaN()) { base = value; prev = value; return }
-            if (dt > 0) {
-                val inst = abs(diff(value, prev)) / dt
-                speed += (inst - speed) * min(1.0, dt / 0.15)
-            }
-            prev = value
-            // Follow slow posture changes only while the head is (nearly) still.
-            if (speed < 0.35) {
-                base += diff(value, base) * min(1.0, dt / 0.8)
-                if (circular) base = wrap(base)
-            }
-            dev = diff(value, base)
-
+        fun update(now: Double, value: Double, window: Double) {
+            dev = value
             if (dev > t && dir != 1) {
                 if (dir == 0) excursionStart = now
                 dir = 1; beats.addLast(now to 1)
@@ -93,33 +203,22 @@ class GestureDetector(
                 if (dir == 0) excursionStart = now
                 dir = -1; beats.addLast(now to -1)
             } else if (abs(dev) < t * 0.4 && dir != 0) {
-                // Back near the resting position: a quick out-and-back counts as a nod/shake swing.
-                if (now - excursionStart <= MAX_EXCURSION) returns.addLast(now)
+                if (now - excursionStart <= 0.9) returns.addLast(now)
                 dir = 0
             }
-
             peaks.addLast(now to abs(dev) / t)
             while (beats.isNotEmpty() && now - beats.first().first > window) beats.removeFirst()
             while (returns.isNotEmpty() && now - returns.first() > window) returns.removeFirst()
             while (peaks.isNotEmpty() && now - peaks.first().first > window) peaks.removeFirst()
         }
 
-        fun sameDirectionBeats(): Int {
-            val ups = beats.count { it.second > 0 }
-            return maxOf(ups, beats.size - ups)
-        }
-
+        fun sameDirectionBeats(): Int { val ups = beats.count { it.second > 0 }; return maxOf(ups, beats.size - ups) }
         fun quickReturns(now: Double) = returns.count { now - it <= 0.5 }
-
-        /** A swing to each side within one second, e.g. left-right. */
         fun quickBothWays(now: Double): Boolean {
             val recent = beats.filter { now - it.first <= 1.0 }
             return recent.any { it.second > 0 } && recent.any { it.second < 0 }
         }
-
         fun strength() = peaks.maxOfOrNull { it.second } ?: 0.0
         fun reset() { beats.clear(); returns.clear(); peaks.clear(); dir = 0 }
-
-        companion object { const val MAX_EXCURSION = 0.9 }
     }
 }
