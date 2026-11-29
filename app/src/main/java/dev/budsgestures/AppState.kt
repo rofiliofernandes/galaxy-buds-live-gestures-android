@@ -146,6 +146,11 @@ class Settings(ctx: Context) {
         get() = HoldAction.from(p.getString("rightHold", null), HoldAction.VOLUME_UP)
         set(v) = p.edit().putString("rightHold", v.name).apply()
 
+    /** Start automatically when Galaxy Buds connect over Bluetooth, stop after they disconnect. */
+    var autoConnect: Boolean
+        get() = p.getBoolean("autoConnect", true)
+        set(v) = p.edit().putBoolean("autoConnect", v).apply()
+
     var startOnBoot: Boolean
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()

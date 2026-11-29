@@ -72,6 +72,7 @@ class GestureService : Service(), BudsLink.Listener {
         link = BudsLink(this, this)
         link.start()
         AppState.serviceRunning = true
+        AppState.addListener(widgetUpdater)
         AppState.log("Gesture service started")
         AppState.detail("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), app ${
             try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" } }")
@@ -87,11 +88,30 @@ class GestureService : Service(), BudsLink.Listener {
         link.stop()
         stopTapCatcher()
         tone?.release()
+        AppState.removeListener(widgetUpdater)
+        main.removeCallbacks(stopIfStillDisconnected)
         instance = null
         AppState.serviceRunning = false
         AppState.connection = "Not running"
         AppState.log("Gesture service stopped")
+        BatteryWidget.update(this, force = true)
         super.onDestroy()
+    }
+
+    private val widgetUpdater: () -> Unit = { BatteryWidget.update(this) }
+
+    private val stopIfStillDisconnected = Runnable {
+        if (!Buds.connected && settings.autoConnect) {
+            AppState.log("Buds disconnected – the app will start again when they reconnect")
+            stopSelf()
+        }
+    }
+
+    /** Called when Galaxy Buds drop their Bluetooth connection: stop after 20 s unless they come back. */
+    fun onBudsBluetoothDisconnected(name: String) {
+        AppState.detail("$name disconnected over Bluetooth")
+        main.removeCallbacks(stopIfStillDisconnected)
+        main.postDelayed(stopIfStillDisconnected, 20_000)
     }
 
     fun applySettings() {

@@ -64,7 +64,7 @@ class MainActivity : Activity() {
             ui.actionRow("Find my earbuds", staticSub = "Play a sound to find them") { PageActivity.open(this, PageActivity.Page.FIND) },
             ui.actionRow("Touch controls", sub = { "Hold: left ${shortTouch(Buds.touchL)} · right ${shortTouch(Buds.touchR)}" }) { PageActivity.open(this, PageActivity.Page.TOUCH) },
             ui.actionRow("Head gestures", staticSub = "Answer, decline, hang up and music by moving your head") { PageActivity.open(this, PageActivity.Page.GESTURES) },
-            ui.actionRow("Advanced", staticSub = "Seamless connection, call path, start after reboot") { PageActivity.open(this, PageActivity.Page.ADVANCED) },
+            ui.actionRow("Advanced", staticSub = "Connect automatically, seamless connection, call path") { PageActivity.open(this, PageActivity.Page.ADVANCED) },
             ui.actionRow("About & system", staticSub = "Firmware, self test, pairing mode, factory reset") { PageActivity.open(this, PageActivity.Page.SYSTEM) },
         ))
 
@@ -200,17 +200,24 @@ class MainActivity : Activity() {
         val access = ui.actionRow("Allow Accessibility (optional)", staticSub = "Only to lock the phone and open the assistant") {
             startActivity(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        val battery = ui.actionRow("Allow running in the background", staticSub = "So the app can start by itself when your buds connect") {
+            @android.annotation.SuppressLint("BatteryLife")
+            val i = Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))
+            try { startActivity(i) } catch (_: Exception) { startActivity(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(ui.sectionLabel("Finish setup"))
-            addView(ui.card(perm, notif, access))
+            addView(ui.card(perm, notif, battery, access))
         }
         ui.bind {
             val p = hasPermissions(); val n = CallNotificationListener.isEnabled(this); val a = LockService.isEnabled(this)
+            val b = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(packageName)
             perm.visibility = if (p) View.GONE else View.VISIBLE
             notif.visibility = if (n) View.GONE else View.VISIBLE
+            battery.visibility = if (b) View.GONE else View.VISIBLE
             access.visibility = if (a) View.GONE else View.VISIBLE
-            box.visibility = if (p && n && a) View.GONE else View.VISIBLE
+            box.visibility = if (p && n && a && b) View.GONE else View.VISIBLE
         }
         return box
     }

@@ -188,7 +188,9 @@ class PageActivity : Activity() {
         ))
         root.addView(ui.sectionLabel("App"))
         root.addView(ui.card(
-            ui.switchRow("Start after reboot", "Run automatically when the phone starts", get = { settings.startOnBoot }) { settings.startOnBoot = it },
+            ui.switchRow("Connect automatically", "Start when your Galaxy Buds connect over Bluetooth, stop after they disconnect",
+                get = { settings.autoConnect }) { settings.autoConnect = it },
+            ui.switchRow("Start after reboot", "Also start when the phone starts, even before the buds connect", get = { settings.startOnBoot }) { settings.startOnBoot = it },
         ))
     }
 
