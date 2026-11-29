@@ -11,7 +11,7 @@ class TouchLockTile : TileService() {
 
     companion object {
         fun refresh(ctx: Context) {
-            try { requestListeningState(ctx, ComponentName(ctx, TouchLockTile::class.java)) } catch (_: Exception) {}
+            try { TileService.requestListeningState(ctx, ComponentName(ctx, TouchLockTile::class.java)) } catch (_: Exception) {}
         }
     }
 

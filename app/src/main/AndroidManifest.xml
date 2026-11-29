@@ -54,7 +54,7 @@
         <service
             android:name=".LockService"
             android:exported="true"
-            android:label="Buds Gestures – lock & assistant"
+            android:label="Buds Gestures – lock and assistant"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
