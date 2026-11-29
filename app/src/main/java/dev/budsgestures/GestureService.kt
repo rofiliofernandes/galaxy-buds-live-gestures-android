@@ -48,11 +48,13 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     private lateinit var settings: Settings
-    private lateinit var link: BudsLink
+    lateinit var link: BudsLink
+        private set
     private val main = Handler(Looper.getMainLooper())
     private val detector = GestureDetector()
     private val doubleTap = DoubleTapDetector()
     private val holds = HoldCombiner()
+    private var lastHoldAt = 0.0
     private var tone: ToneGenerator? = null
     private var session: MediaSession? = null
     private var silence: AudioTrack? = null
@@ -152,19 +154,29 @@ class GestureService : Service(), BudsLink.Listener {
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
         val state = AppState.callState
 
-        // In a call: tilt left (hold) -> beep -> nod -> hang up
-        if (g == GestureDetector.Gesture.TILT_ARMED) {
-            if (!settings.tiltHangUp) return
-            AppState.log("Head tilted left – nod within 2 s to hang up")
-            beep(ToneGenerator.TONE_PROP_BEEP2, 200, AudioManager.STREAM_VOICE_CALL)
-            return
-        }
-        if (g == GestureDetector.Gesture.TILT_NOD) {
-            if (!settings.tiltHangUp) return
-            if (settings.testMode) { AppState.log("Tilt + nod – would hang up (test mode)"); return }
-            val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
-            AppState.log("Tilt + nod → $r"); updateNotification(r)
-            return
+        // In a call: tilt head left and hold -> beep every second -> hang up after 3 s
+        when (g) {
+            GestureDetector.Gesture.TILT_TICK -> {
+                if (!settings.tiltHangUp) return
+                val secs = detector.tiltSeconds
+                if (secs == 1) AppState.log("Head tilted left – keep holding to hang up")
+                AppState.detail("Tilt held $secs s")
+                beep(ToneGenerator.TONE_PROP_BEEP, 150, AudioManager.STREAM_VOICE_CALL)
+                return
+            }
+            GestureDetector.Gesture.TILT_CANCEL -> {
+                if (settings.tiltHangUp) AppState.log("Tilt released early – call continues")
+                return
+            }
+            GestureDetector.Gesture.TILT_HANGUP -> {
+                if (!settings.tiltHangUp) return
+                beep(ToneGenerator.TONE_PROP_BEEP2, 250, AudioManager.STREAM_VOICE_CALL)
+                if (settings.testMode) { AppState.log("Tilt held 3 s – would hang up (test mode)"); return }
+                val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
+                AppState.log("Tilt held 3 s → $r"); updateNotification(r)
+                return
+            }
+            else -> {}
         }
 
         val nod = g == GestureDetector.Gesture.NOD
@@ -203,9 +215,13 @@ class GestureService : Service(), BudsLink.Listener {
             return
         }
         val side = if (sideName == "left") HoldCombiner.Side.LEFT else HoldCombiner.Side.RIGHT
-        val immediate = holds.onHold(side, now())
+        val t = now()
+        AppState.detail("Touch & hold signal from $sideName bud" +
+            (if (lastHoldAt > 0) " (%.2f s after the previous one)".format(t - lastHoldAt) else ""))
+        lastHoldAt = t
+        val immediate = holds.onHold(side, t)
         if (immediate != null) { onHoldResult(immediate); return }
-        main.postDelayed({ holds.due(now())?.let { onHoldResult(it) } }, 1050)
+        main.postDelayed({ holds.due(now())?.let { onHoldResult(it) } }, 2050)
     }
 
     private fun onHoldResult(r: HoldCombiner.Result) {

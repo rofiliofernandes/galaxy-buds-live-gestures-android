@@ -17,18 +17,18 @@ import kotlin.math.sqrt
  * Modes:
  *  SINGLE  (call ringing): one quick nod (down & back) or one quick shake (swing each way)
  *  DOUBLE  (music):        two nods / two shakes
- *  IN_CALL (during call):  only "tilt left, hold ~1 s → beep → nod once" (= hang up)
+ *  IN_CALL (during call):  only "tilt head left and hold": TILT_TICK at 1 s and 2 s,
+ *                          TILT_HANGUP at 3 s, TILT_CANCEL if you straighten up early
  */
 class GestureDetector(
     nodThreshold: Double = 0.18,     // ~10°
     shakeThreshold: Double = 0.35,   // ~20°
     private val tiltThreshold: Double = 0.30,   // ~17° deliberate tilt (casual listening tilt is smaller)
-    private val tiltHold: Double = 0.8,         // seconds the tilt must be held to arm
-    private val armWindow: Double = 2.5,        // seconds to nod after the beep
+    private val hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
-    enum class Gesture { NOD, SHAKE, TILT_ARMED, TILT_NOD }
+    enum class Gesture { NOD, SHAKE, TILT_TICK, TILT_HANGUP, TILT_CANCEL }
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
@@ -60,7 +60,10 @@ class GestureDetector(
 
     private var tiltSince = Double.NaN
     private var lastUntilted = Double.NEGATIVE_INFINITY
-    private var armedUntil = Double.NEGATIVE_INFINITY
+    private var ticks = 0
+
+    /** Whole seconds the hang-up tilt has been held (0 when not tilting). */
+    val tiltSeconds get() = ticks
 
     val nodDeviation get() = nod.dev
     val shakeDeviation get() = shake.dev
@@ -114,28 +117,31 @@ class GestureDetector(
     }
 
     private fun inCall(t: Double): Gesture? {
-        // 1) Tilt LEFT deliberately (a quick move into the tilt, not a slow drift or a posture
-        //    you've been in for a while) and hold it -> arm (beep)
         if (tiltAngle < tiltThreshold * 0.4) lastUntilted = t
-        if (t > armedUntil) {
-            if (tiltAngle > tiltThreshold) {
-                if (tiltSince.isNaN()) {
-                    if (t - lastUntilted > 1.0) return null   // didn't move into the tilt deliberately
-                    tiltSince = t
-                }
-                if (t - tiltSince >= tiltHold) {
-                    armedUntil = t + armWindow
-                    tiltSince = Double.NaN
-                    nod.reset()
-                    return Gesture.TILT_ARMED
-                }
-            } else tiltSince = Double.NaN
+
+        if (tiltSince.isNaN()) {
+            // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
+            // you've been in for a while).
+            if (tiltAngle > tiltThreshold && t - lastUntilted <= 1.0) { tiltSince = t; ticks = 0 }
             return null
         }
-        // 2) While armed: one quick nod -> hang up
-        if (nod.quickReturns(t) >= 1 && nod.strength() >= shake.strength()) {
-            armedUntil = Double.NEGATIVE_INFINITY
-            return fire(t, Gesture.TILT_NOD)
+
+        // Straightened up (some tolerance so small wobbles don't cancel)
+        if (tiltAngle < tiltThreshold * 0.7) {
+            val hadTicks = ticks > 0
+            tiltSince = Double.NaN; ticks = 0
+            return if (hadTicks) Gesture.TILT_CANCEL else null
+        }
+
+        val held = ((t - tiltSince) + 1e-6).toInt()
+        if (held > ticks) {
+            ticks = held
+            if (ticks >= hangUpSeconds) {
+                tiltSince = Double.NaN; ticks = 0
+                lastUntilted = Double.NEGATIVE_INFINITY   // must straighten up before it can start again
+                return fire(t, Gesture.TILT_HANGUP)
+            }
+            return Gesture.TILT_TICK
         }
         return null
     }

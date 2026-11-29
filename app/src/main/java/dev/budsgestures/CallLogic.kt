@@ -68,7 +68,7 @@ fun keyName(code: Int): String = when (code) {
  *  - both buds held within [bothWindow] seconds -> BOTH (immediately on the second hold)
  *  - otherwise a single hold is reported once [bothWindow] has passed without the other bud.
  */
-class HoldCombiner(private val bothWindow: Double = 1.0) {
+class HoldCombiner(private val bothWindow: Double = 2.0) {
     enum class Side { LEFT, RIGHT }
     sealed class Result {
         data class Single(val side: Side) : Result()
