@@ -1,0 +1,76 @@
+package dev.budsgestures
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Shared state between the service and the screen (same process). */
+object AppState {
+    @Volatile var connection = "Not running"
+    @Volatile var deviceName = ""
+    @Volatile var battery = ""
+    @Volatile var callState = CallState.IDLE
+    @Volatile var samplesPerSec = 0.0
+    @Volatile var nodDev = 0.0
+    @Volatile var shakeDev = 0.0
+    @Volatile var serviceRunning = false
+
+    private val log = ArrayDeque<String>()
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    fun log(msg: String) {
+        synchronized(log) {
+            log.addFirst("${fmt.format(Date())}  $msg")
+            while (log.size > 40) log.removeLast()
+        }
+        changed()
+    }
+
+    fun logText(): String = synchronized(log) { log.joinToString("\n") }
+
+    fun changed() = main.post { listeners.forEach { it() } }
+    fun addListener(l: () -> Unit) = listeners.add(l)
+    fun removeListener(l: () -> Unit) = listeners.remove(l)
+}
+
+/** User settings. */
+class Settings(ctx: Context) {
+    private val p = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var testMode: Boolean
+        get() = p.getBoolean("testMode", true)
+        set(v) = p.edit().putBoolean("testMode", v).apply()
+
+    var mediaGestures: Boolean
+        get() = p.getBoolean("mediaGestures", true)
+        set(v) = p.edit().putBoolean("mediaGestures", v).apply()
+
+    var callGestures: Boolean
+        get() = p.getBoolean("callGestures", true)
+        set(v) = p.edit().putBoolean("callGestures", v).apply()
+
+    var holdToHangUp: Boolean
+        get() = p.getBoolean("holdToHangUp", true)
+        set(v) = p.edit().putBoolean("holdToHangUp", v).apply()
+
+    var startOnBoot: Boolean
+        get() = p.getBoolean("startOnBoot", false)
+        set(v) = p.edit().putBoolean("startOnBoot", v).apply()
+
+    /** 0 = less sensitive, 1 = normal, 2 = more sensitive */
+    var sensitivity: Int
+        get() = p.getInt("sensitivity", 1)
+        set(v) = p.edit().putInt("sensitivity", v).apply()
+
+    fun thresholds(): Pair<Double, Double> = when (sensitivity) {
+        0 -> 0.25 to 0.50
+        2 -> 0.13 to 0.25
+        else -> 0.18 to 0.35
+    }
+}

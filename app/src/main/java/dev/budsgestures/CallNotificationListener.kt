@@ -1,0 +1,176 @@
+package dev.budsgestures
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Build
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.telecom.TelecomManager
+import android.telephony.TelephonyManager
+import android.view.KeyEvent
+
+/**
+ * Watches call notifications (WhatsApp, phone app, …) so we can press their
+ * Answer / Decline / Hang up buttons. Notification access also lets us control
+ * media players.
+ */
+class CallNotificationListener : NotificationListenerService() {
+
+    companion object {
+        @Volatile var instance: CallNotificationListener? = null
+            private set
+
+        fun isEnabled(ctx: Context): Boolean {
+            val flat = android.provider.Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: ""
+            return flat.contains(ctx.packageName)
+        }
+    }
+
+    private class CallButtons(val pkg: String, val answer: PendingIntent?, val decline: PendingIntent?, val hangUp: PendingIntent?)
+
+    @Volatile private var ringing: CallButtons? = null
+    @Volatile private var ongoing: CallButtons? = null
+
+    override fun onListenerConnected() { instance = this; refresh() }
+    override fun onListenerDisconnected() { if (instance === this) instance = null }
+    override fun onNotificationPosted(sbn: StatusBarNotification) = refresh()
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = refresh()
+
+    private fun isCallNotification(n: Notification): Boolean {
+        if (n.category == Notification.CATEGORY_CALL) return true
+        val template = n.extras?.getString(Notification.EXTRA_TEMPLATE) ?: return false
+        return template.contains("CallStyle")
+    }
+
+    private fun refresh() {
+        val list = try { activeNotifications } catch (e: Exception) { null } ?: return
+        var newRinging: CallButtons? = null
+        var newOngoing: CallButtons? = null
+        for (sbn in list) {
+            val n = sbn.notification ?: continue
+            if (!isCallNotification(n)) continue
+            val actions = n.actions ?: continue
+            var answer: PendingIntent? = null
+            var decline: PendingIntent? = null
+            var hangUp: PendingIntent? = null
+            for (a in actions) when (classifyCallButton(a.title)) {
+                CallButton.ANSWER -> answer = a.actionIntent
+                CallButton.DECLINE -> decline = a.actionIntent
+                CallButton.HANG_UP -> hangUp = a.actionIntent
+                CallButton.OTHER -> {}
+            }
+            if (answer != null) newRinging = CallButtons(sbn.packageName, answer, decline ?: hangUp, null)
+            else if (hangUp != null || decline != null) newOngoing = CallButtons(sbn.packageName, null, null, hangUp ?: decline)
+        }
+        ringing = newRinging
+        ongoing = newOngoing
+        val state = callState(this)
+        if (state != AppState.callState) {
+            AppState.callState = state
+            AppState.log("Call state: ${state.name.lowercase().replace('_', ' ')}" +
+                ((newRinging ?: newOngoing)?.let { " (${appLabel(it.pkg)})" } ?: ""))
+        }
+    }
+
+    private fun appLabel(pkg: String) = when {
+        pkg.contains("whatsapp") -> "WhatsApp"
+        pkg.contains("incallui") || pkg.contains("dialer") || pkg.contains("telecom") -> "Phone"
+        else -> pkg
+    }
+
+    /** Current call state, from notifications plus the phone's own call state. */
+    fun callState(ctx: Context): CallState {
+        if (ringing != null) return CallState.RINGING
+        if (ongoing != null) return CallState.IN_CALL
+        return when (telephonyState(ctx)) {
+            TelephonyManager.CALL_STATE_RINGING -> CallState.RINGING
+            TelephonyManager.CALL_STATE_OFFHOOK -> CallState.IN_CALL
+            else -> CallState.IDLE
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun telephonyState(ctx: Context): Int = try {
+        if (ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED)
+            TelephonyManager.CALL_STATE_IDLE
+        else (ctx.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).callState
+    } catch (e: Exception) { TelephonyManager.CALL_STATE_IDLE }
+
+    // ------------------------------------------------------------ calls
+
+    fun answer(): String {
+        ringing?.answer?.let { if (fire(it)) return "Answered (${appLabel(ringing!!.pkg)})" }
+        return if (telecom { it.acceptRingingCall() }) "Answered (phone)" else "Couldn't answer"
+    }
+
+    fun decline(): String {
+        ringing?.decline?.let { if (fire(it)) return "Declined (${appLabel(ringing!!.pkg)})" }
+        return if (telecom { it.endCall() }) "Declined (phone)" else "Couldn't decline"
+    }
+
+    fun hangUp(): String {
+        ongoing?.hangUp?.let { if (fire(it)) return "Hung up (${appLabel(ongoing!!.pkg)})" }
+        return if (telecom { it.endCall() }) "Hung up (phone)" else "Couldn't hang up"
+    }
+
+    private fun fire(pi: PendingIntent): Boolean = try {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val opts = ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .toBundle()
+            pi.send(this, 0, null, null, null, null, opts)
+        } else pi.send()
+        true
+    } catch (e: Exception) {
+        AppState.log("Call button failed: ${e.message}")
+        false
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun telecom(block: (TelecomManager) -> Unit): Boolean = try {
+        if (checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) false
+        else { block(getSystemService(Context.TELECOM_SERVICE) as TelecomManager); true }
+    } catch (e: Exception) { false }
+
+    // ------------------------------------------------------------ media
+
+    private fun controllers(): List<MediaController> = try {
+        (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
+            .getActiveSessions(ComponentName(this, CallNotificationListener::class.java))
+    } catch (e: Exception) { emptyList() }
+
+    fun isPlaying(): Boolean = controllers().any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+
+    fun play(): String {
+        val c = controllers().firstOrNull()
+        if (c != null) { c.transportControls.play(); return "Play (${appLabelForMedia(c)})" }
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); return "Play"
+    }
+
+    fun pause(): String {
+        val c = controllers().firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        if (c != null) { c.transportControls.pause(); return "Pause (${appLabelForMedia(c)})" }
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); return "Pause"
+    }
+
+    private fun appLabelForMedia(c: MediaController) = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(c.packageName, 0)).toString()
+    } catch (e: Exception) { c.packageName }
+
+    private fun mediaKey(code: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+}
