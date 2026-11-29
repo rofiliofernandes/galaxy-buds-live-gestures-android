@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="lock_service_description">Lets Buds Gestures lock your phone when you touch and hold both earbuds, and open the assistant from an earbud. It does not read anything on your screen.</string>
+    <string name="widget_description">Battery of your Galaxy Buds and case, with a noise-cancelling button</string>
 </resources>
