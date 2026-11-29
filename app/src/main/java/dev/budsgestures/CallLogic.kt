@@ -18,36 +18,47 @@ fun classifyCallButton(label: CharSequence?): CallButton {
     }
 }
 
+/** True for the phone's own calling apps (their calls already work with the Buds' controls). */
+fun isPhoneApp(pkg: String?): Boolean {
+    val p = pkg ?: return false
+    return p.contains("incallui") || p.contains("dialer") || p.contains("telecom") ||
+        p == "com.android.phone" || p.contains("samsung.android.app.telephonyui")
+}
+
 /**
- * "Hold twice to hang up":
- *  - first touch & hold  -> ASK (play a beep), wait up to [confirmWindow] seconds
- *  - second touch & hold -> HANG_UP
- *  - holds right around an earbud slipping out / being pushed back in -> IGNORED
+ * Turns earbud button presses that reach the phone as media keys into a "double tap".
+ * Depending on the Buds' firmware, a double tap may arrive as one NEXT key, one
+ * HEADSETHOOK key, or two PLAY/PAUSE keys close together.
  */
-class HangupConfirmer(
-    private val confirmWindow: Double = 3.0,
-    private val wearIgnore: Double = 1.5,
-) {
-    enum class Result { ASK, HANG_UP, IGNORED }
+class DoubleTapDetector(private val maxGap: Double = 0.7) {
+    private var lastSingle = Double.NEGATIVE_INFINITY
 
-    private var pendingUntil = Double.NEGATIVE_INFINITY
-    private var lastWearChange = Double.NEGATIVE_INFINITY
-
-    fun wearChanged(t: Double) {
-        lastWearChange = t
-        pendingUntil = Double.NEGATIVE_INFINITY   // adjusting the bud cancels a pending confirm
-    }
-
-    fun hold(t: Double): Result {
-        if (t - lastWearChange < wearIgnore) return Result.IGNORED
-        return if (t <= pendingUntil) {
-            pendingUntil = Double.NEGATIVE_INFINITY
-            Result.HANG_UP
-        } else {
-            pendingUntil = t + confirmWindow
-            Result.ASK
+    /** Returns true when the key press completes a double tap. */
+    fun onKey(t: Double, keyCode: Int): Boolean = when (keyCode) {
+        KEYCODE_MEDIA_NEXT, KEYCODE_HEADSETHOOK -> { lastSingle = Double.NEGATIVE_INFINITY; true }
+        KEYCODE_MEDIA_PLAY_PAUSE, KEYCODE_MEDIA_PLAY, KEYCODE_MEDIA_PAUSE -> {
+            if (t - lastSingle <= maxGap) { lastSingle = Double.NEGATIVE_INFINITY; true }
+            else { lastSingle = t; false }
         }
+        else -> false
     }
 
-    fun reset() { pendingUntil = Double.NEGATIVE_INFINITY }
+    companion object {
+        // Same values as android.view.KeyEvent (kept as constants so this class runs on a plain JVM)
+        const val KEYCODE_HEADSETHOOK = 79
+        const val KEYCODE_MEDIA_PLAY_PAUSE = 85
+        const val KEYCODE_MEDIA_NEXT = 87
+        const val KEYCODE_MEDIA_PLAY = 126
+        const val KEYCODE_MEDIA_PAUSE = 127
+    }
+}
+
+fun keyName(code: Int): String = when (code) {
+    DoubleTapDetector.KEYCODE_HEADSETHOOK -> "HEADSETHOOK"
+    DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE -> "PLAY_PAUSE"
+    DoubleTapDetector.KEYCODE_MEDIA_NEXT -> "NEXT"
+    DoubleTapDetector.KEYCODE_MEDIA_PLAY -> "PLAY"
+    DoubleTapDetector.KEYCODE_MEDIA_PAUSE -> "PAUSE"
+    88 -> "PREVIOUS"
+    else -> "key $code"
 }

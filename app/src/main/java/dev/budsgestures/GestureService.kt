@@ -8,27 +8,41 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.ToneGenerator
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 
-/** Foreground service: keeps the Buds connection and acts on gestures. */
+/**
+ * Foreground service: keeps the Buds connection and acts on gestures.
+ *
+ *  Ringing call : nod once = answer, shake once = decline,
+ *                 double tap = answer, touch & hold ("Other" mode) = decline   (for app calls like WhatsApp)
+ *  In a call    : double tap = end call (app calls); head gestures do nothing
+ *  Music        : nod twice = play, shake twice = pause
+ *
+ * Calls from the phone app itself already work with the Buds' built-in controls,
+ * so the tap catching is only switched on for calls from other apps.
+ */
 class GestureService : Service(), BudsLink.Listener {
 
     companion object {
         private const val CHANNEL = "buds_gestures"
         private const val NOTIF_ID = 1
+        private const val WEAR_IGNORE_S = 1.5
         @Volatile var instance: GestureService? = null
             private set
 
-        fun start(ctx: Context) {
-            val i = Intent(ctx, GestureService::class.java)
-            ctx.startForegroundService(i)
-        }
-
+        fun start(ctx: Context) = ctx.startForegroundService(Intent(ctx, GestureService::class.java))
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, GestureService::class.java))
     }
 
@@ -36,9 +50,12 @@ class GestureService : Service(), BudsLink.Listener {
     private lateinit var link: BudsLink
     private val main = Handler(Looper.getMainLooper())
     private val detector = GestureDetector()
-    private val hangup = HangupConfirmer()
+    private val doubleTap = DoubleTapDetector()
     private var tone: ToneGenerator? = null
+    private var session: MediaSession? = null
+    private var silence: AudioTrack? = null
     private var lastUiMs = 0L
+    @Volatile private var lastWearChange = Double.NEGATIVE_INFINITY
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -47,19 +64,20 @@ class GestureService : Service(), BudsLink.Listener {
         instance = this
         settings = Settings(this)
         createChannel()
-        val notif = buildNotification("Starting…")
-        startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        startForeground(NOTIF_ID, buildNotification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         applySettings()
         link = BudsLink(this, this)
         link.start()
         AppState.serviceRunning = true
         AppState.log("Gesture service started")
+        onCallChanged(AppState.callState, AppState.callApp)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
         link.stop()
+        stopTapCatcher()
         tone?.release()
         instance = null
         AppState.serviceRunning = false
@@ -77,13 +95,19 @@ class GestureService : Service(), BudsLink.Listener {
 
     private fun now() = SystemClock.elapsedRealtime() / 1000.0
 
-    private fun callState(): CallState = CallNotificationListener.instance?.callState(this) ?: CallState.IDLE
+    // ---------------------------------------------------- call state (main thread)
+
+    fun onCallChanged(state: CallState, app: String?) {
+        val appCall = state != CallState.IDLE && app != null && !isPhoneApp(app)
+        if (appCall && settings.tapControls) startTapCatcher() else stopTapCatcher()
+    }
 
     // ---------------------------------------------------- BudsLink events (background thread)
 
     override fun onQuaternion(q: FloatArray) {
         val (roll, pitch) = BudsProtocol.rollPitch(q)
-        val g = detector.feed(now(), roll, pitch)
+        val mode = if (AppState.callState == CallState.RINGING) GestureDetector.Mode.SINGLE else GestureDetector.Mode.DOUBLE
+        val g = detector.feed(now(), roll, pitch, mode)
         val ms = SystemClock.elapsedRealtime()
         if (ms - lastUiMs > 200) {
             AppState.nodDev = detector.nodDeviation
@@ -91,72 +115,151 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.changed()
             lastUiMs = ms
         }
-        if (g != null) main.post { onGesture(g) }
+        if (g != null) main.post { onGesture(g, mode) }
     }
 
-    override fun onWearChanged() {
-        main.post { hangup.wearChanged(now()) }
-    }
+    override fun onWearChanged() { lastWearChange = now() }
 
-    override fun onTouchAndHold(side: String) {
-        main.post { onHold(side) }
-    }
+    override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
 
     // ---------------------------------------------------- actions (main thread)
 
-    private fun onGesture(g: GestureDetector.Gesture) {
-        val name = if (g == GestureDetector.Gesture.NOD) "Double nod" else "Double shake"
-        val listener = CallNotificationListener.instance
-        val state = callState()
+    private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
+        val nod = g == GestureDetector.Gesture.NOD
+        val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
+        val state = AppState.callState
 
         if (settings.testMode) {
-            AppState.log("$name detected (test mode, no action) · call state: ${state.name.lowercase()}")
+            val would = when (state) {
+                CallState.RINGING -> if (nod) "answer" else "decline"
+                CallState.IN_CALL -> "nothing (in a call)"
+                CallState.IDLE -> if (nod) "play" else "pause"
+            }
+            AppState.log("$name detected – would $would (test mode)")
             beep(ToneGenerator.TONE_PROP_ACK, 150, AudioManager.STREAM_MUSIC)
             return
         }
-        if (listener == null) {
-            AppState.log("$name detected, but notification access is off")
-            return
-        }
+        val listener = CallNotificationListener.instance
+        if (listener == null) { AppState.log("$name detected, but notification access is off"); return }
+
         val result: String? = when (state) {
-            CallState.RINGING -> if (!settings.callGestures) null
-                else if (g == GestureDetector.Gesture.NOD) listener.answer() else listener.decline()
-            CallState.IN_CALL -> null   // head gestures are off during calls (nodding while talking is normal)
-            CallState.IDLE -> if (!settings.mediaGestures) null
-                else if (g == GestureDetector.Gesture.NOD) {
-                    if (listener.isPlaying()) null else listener.play()
-                } else {
-                    if (listener.isPlaying()) listener.pause() else null
-                }
+            CallState.RINGING -> if (!settings.callGestures) null else if (nod) listener.answer() else listener.decline()
+            CallState.IN_CALL -> null   // nodding/shaking while talking is normal – never act on it
+            CallState.IDLE -> when {
+                !settings.mediaGestures -> null
+                nod -> if (listener.isPlaying()) null else listener.play()
+                else -> if (listener.isPlaying()) listener.pause() else null
+            }
         }
         AppState.log("$name → ${result ?: "ignored"}")
         result?.let { updateNotification(it) }
     }
 
     private fun onHold(side: String) {
-        val state = callState()
-        if (!settings.holdToHangUp || state != CallState.IN_CALL) {
-            AppState.log("Touch & hold ($side) – no call in progress, ignored")
-            return
-        }
-        when (hangup.hold(now())) {
-            HangupConfirmer.Result.IGNORED ->
+        val state = AppState.callState
+        val appCall = AppState.callApp?.let { !isPhoneApp(it) } ?: false
+        when {
+            state != CallState.RINGING || !appCall ->
+                AppState.log("Touch & hold ($side) – no app call ringing, ignored")
+            !settings.holdDeclines ->
+                AppState.log("Touch & hold ($side) – decline by touch & hold is off")
+            now() - lastWearChange < WEAR_IGNORE_S ->
                 AppState.log("Touch & hold ignored (earbud was being adjusted)")
-            HangupConfirmer.Result.ASK -> {
-                AppState.log("Touch & hold – hold again within 3 s to hang up")
-                beep(ToneGenerator.TONE_PROP_BEEP2, 250, AudioManager.STREAM_VOICE_CALL)
-            }
-            HangupConfirmer.Result.HANG_UP -> {
-                if (settings.testMode) {
-                    AppState.log("Hang up confirmed (test mode, call kept)")
-                } else {
-                    val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
-                    AppState.log(r)
-                    updateNotification(r)
-                }
+            settings.testMode ->
+                AppState.log("Touch & hold ($side) – would decline (test mode)")
+            else -> {
+                val r = CallNotificationListener.instance?.decline() ?: "Couldn't decline (notification access off)"
+                AppState.log("Touch & hold → $r"); updateNotification(r)
             }
         }
     }
+
+    private fun onEarbudKey(keyCode: Int) {
+        val state = AppState.callState
+        AppState.log("Earbud button: ${keyName(keyCode)} (call ${state.name.lowercase().replace('_', ' ')})")
+        if (!doubleTap.onKey(now(), keyCode)) return
+        val action = when (state) {
+            CallState.RINGING -> "answer"
+            CallState.IN_CALL -> "end call"
+            CallState.IDLE -> return
+        }
+        if (settings.testMode) { AppState.log("Double tap – would $action (test mode)"); return }
+        val listener = CallNotificationListener.instance ?: run { AppState.log("Notification access is off"); return }
+        val r = if (state == CallState.RINGING) listener.answer() else listener.hangUp()
+        AppState.log("Double tap → $r"); updateNotification(r)
+    }
+
+    // ---------------------------------------------------- catching earbud taps during app calls
+
+    /**
+     * During WhatsApp-style calls Android's call system doesn't know about the call, so the
+     * Buds' taps may arrive as media buttons. We hold a media session for the duration of
+     * the call so those buttons come to us. A short bit of silence makes Android route
+     * media buttons to this app.
+     */
+    private fun startTapCatcher() {
+        if (session != null) return
+        val s = MediaSession(this, "BudsGesturesCallControls")
+        s.setCallback(object : MediaSession.Callback() {
+            override fun onMediaButtonEvent(intent: Intent): Boolean {
+                val ev = keyEventOf(intent)
+                if (ev != null && ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) onEarbudKey(ev.keyCode)
+                return true
+            }
+        })
+        s.setPlaybackState(PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT)
+            .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+            .build())
+        s.isActive = true
+        session = s
+        playSilence()
+        AppState.log("Listening for earbud taps during this call")
+    }
+
+    private fun keyEventOf(intent: Intent): KeyEvent? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        else legacyKeyEvent(intent)
+
+    @Suppress("DEPRECATION")
+    private fun legacyKeyEvent(intent: Intent): KeyEvent? = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+
+    private fun stopTapCatcher() {
+        session?.let {
+            it.isActive = false
+            it.release()
+            AppState.log("Stopped listening for earbud taps")
+        }
+        session = null
+        silence?.let { try { it.stop(); it.release() } catch (_: Exception) {} }
+        silence = null
+    }
+
+    private fun playSilence() {
+        try {
+            val rate = 16000
+            val samples = ShortArray(rate / 2)   // 0.5 s of silence
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setAudioFormat(AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(rate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(samples.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(samples, 0, samples.size)
+            track.play()
+            silence = track
+        } catch (e: Exception) {
+            AppState.log("Couldn't claim media buttons: ${e.message}")
+        }
+    }
+
+    // ---------------------------------------------------- sound & notification
 
     private fun beep(type: Int, ms: Int, stream: Int) {
         try {
@@ -167,8 +270,6 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
 
-    // ---------------------------------------------------- notification
-
     private fun createChannel() {
         val ch = NotificationChannel(CHANNEL, "Buds gestures", NotificationManager.IMPORTANCE_LOW)
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
@@ -177,7 +278,8 @@ class GestureService : Service(), BudsLink.Listener {
     private fun buildNotification(text: String): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this, CHANNEL).setContentTitle("Buds gestures active")
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("Buds gestures active")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentIntent(open)

@@ -102,23 +102,60 @@ class LogicTest {
         assertEquals(CallButton.OTHER, classifyCallButton("Speaker"))
     }
 
-    @Test fun hangUpNeedsTwoHolds() {
-        val h = HangupConfirmer()
-        assertEquals(HangupConfirmer.Result.ASK, h.hold(10.0))
-        assertEquals(HangupConfirmer.Result.HANG_UP, h.hold(12.0))
+    @Test fun phoneAppsRecognised() {
+        assertTrue(isPhoneApp("com.samsung.android.incallui"))
+        assertTrue(isPhoneApp("com.google.android.dialer"))
+        assertTrue(!isPhoneApp("com.whatsapp"))
     }
 
-    @Test fun secondHoldTooLateAsksAgain() {
-        val h = HangupConfirmer()
-        assertEquals(HangupConfirmer.Result.ASK, h.hold(10.0))
-        assertEquals(HangupConfirmer.Result.ASK, h.hold(14.0))
+    @Test fun doubleTapAsNextKey() = assertTrue(DoubleTapDetector().onKey(1.0, DoubleTapDetector.KEYCODE_MEDIA_NEXT))
+
+    @Test fun doubleTapAsTwoPlayPause() {
+        val d = DoubleTapDetector()
+        assertTrue(!d.onKey(1.0, DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertTrue(d.onKey(1.4, DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE))
     }
 
-    @Test fun adjustingBudIsIgnoredAndCancels() {
-        val h = HangupConfirmer()
-        assertEquals(HangupConfirmer.Result.ASK, h.hold(10.0))
-        h.wearChanged(11.0)                                          // bud slipped / pushed back
-        assertEquals(HangupConfirmer.Result.IGNORED, h.hold(11.5))   // hold while adjusting
-        assertEquals(HangupConfirmer.Result.ASK, h.hold(13.0))       // pending confirm was cancelled
+    @Test fun twoSlowTapsAreNotDoubleTap() {
+        val d = DoubleTapDetector()
+        assertTrue(!d.onKey(1.0, DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertTrue(!d.onKey(2.5, DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE))
     }
+
+    // ------------------------------------------------------------ single gestures (ringing call)
+
+    private fun runSingle(dur: Double, r: (Double) -> Double, p: (Double) -> Double): List<GestureDetector.Gesture> {
+        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < dur) {
+            val t = i / 20.0
+            det.feed(t, wrap(r(t) + rng.nextGaussian() * 0.01), p(t) + rng.nextGaussian() * 0.01,
+                GestureDetector.Mode.SINGLE)?.let { out += it }
+            i++
+        }
+        return out
+    }
+    private fun ramp(t: Double, t0: Double, d: Double, a: Double, b: Double) =
+        if (t < t0) a else if (t > t0 + d) b else a + (b - a) * (1 - cos(PI * (t - t0) / d)) / 2
+
+    @Test fun singleNodAnswers() = assertEquals(listOf(GestureDetector.Gesture.NOD),
+        runSingle(8.0, { r0 }, { p0 + if (it in 3.0..3.5) -0.35 * sin(PI * (it - 3) / 0.5).pow(2) else 0.0 }))
+
+    @Test fun singleShakeDeclines() = assertEquals(listOf(GestureDetector.Gesture.SHAKE),
+        runSingle(8.0, { r0 + if (it in 3.0..3.7) 0.6 * sin(2 * PI * (it - 3) / 0.7) else 0.0 }, { p0 }))
+
+    @Test fun lookingDownAtPhoneDoesNotAnswer() = assertEquals(emptyList<Any>(),
+        runSingle(10.0, { r0 }, { if (it < 5) ramp(it, 3.0, 0.4, p0, p0 - 0.6) else ramp(it, 5.0, 0.4, p0 - 0.6, p0) }))
+
+    @Test fun crossingStreetDoesNotDecline() = assertEquals(emptyList<Any>(), runSingle(10.0, { t ->
+        when {
+            t < 4.4 -> ramp(t, 3.0, 0.4, r0, r0 + 1.0)
+            t < 5.8 -> ramp(t, 4.4, 0.5, r0 + 1.0, r0 - 1.0)
+            t < 7.2 -> ramp(t, 5.8, 0.5, r0 - 1.0, r0 + 1.0)
+            else -> ramp(t, 7.2, 0.4, r0 + 1.0, r0)
+        }
+    }, { p0 }))
+
+    @Test fun smallTalkingNodsIgnored() = assertEquals(emptyList<Any>(),
+        runSingle(10.0, { r0 }, { p0 + if (it in 3.0..5.0) -0.12 * sin(PI * (it - 3) / 0.5).pow(2) else 0.0 }))
 }

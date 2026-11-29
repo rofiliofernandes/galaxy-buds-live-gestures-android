@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
         root.addView(header("2 · Gestures"))
         root.addView(switch("Test mode – only show detected gestures, don't act", settings.testMode) { settings.testMode = it })
-        root.addView(switch("Calls: nod twice = answer, shake twice = decline", settings.callGestures) { settings.callGestures = it })
+        root.addView(switch("Ringing call: nod once = answer, shake once = decline", settings.callGestures) { settings.callGestures = it })
         root.addView(switch("Music: nod twice = play, shake twice = pause", settings.mediaGestures) { settings.mediaGestures = it })
         root.addView(text("Sensitivity"))
         root.addView(RadioGroup(this).apply {
@@ -77,11 +77,17 @@ class MainActivity : Activity() {
             }
         })
 
-        root.addView(header("3 · Hang up with touch & hold"))
-        root.addView(text("During a call: touch & hold a bud → beep → touch & hold again within 3 s → hang up. " +
-            "Holds while the bud is being adjusted are ignored. Needs touch & hold set to \"Other\" on the buds:"))
-        root.addView(switch("Touch & hold twice = hang up", settings.holdToHangUp) { settings.holdToHangUp = it })
-        root.addView(button("Set buds' touch & hold to \"Other\" (for hang up)") { setTouch(true) })
+        root.addView(header("3 · WhatsApp & app calls: touch controls"))
+        root.addView(text("Regular phone calls already work with the Buds' own controls. " +
+            "For WhatsApp and other app calls, this app catches the Buds' taps:"))
+        root.addView(switch("Double tap = answer / end call", settings.tapControls) {
+            settings.tapControls = it
+            GestureService.instance?.onCallChanged(AppState.callState, AppState.callApp)
+        })
+        root.addView(switch("Touch & hold = decline (needs \"Other\" mode below)", settings.holdDeclines) { settings.holdDeclines = it })
+        root.addView(text("Touch & hold only reaches this app when it's set to \"Other\" on the buds. " +
+            "Note: in \"Other\" mode, touch & hold no longer switches noise control."))
+        root.addView(button("Set buds' touch & hold to \"Other\"") { setTouch(true) })
         root.addView(button("Restore touch & hold to noise control") { setTouch(false) })
 
         root.addView(header("Live"))
@@ -120,6 +126,7 @@ class MainActivity : Activity() {
             append(AppState.connection)
             if (AppState.battery.isNotEmpty() && AppState.serviceRunning) append("\n").append(AppState.battery)
             append("\nCall: ").append(AppState.callState.name.lowercase().replace('_', ' '))
+            AppState.callApp?.let { append(" (").append(it).append(")") }
             if (settings.testMode) append("  ·  TEST MODE")
         }
         liveText.text = "head tracking  %.1f samples/s\nnod   %+.2f\nshake %+.2f".format(

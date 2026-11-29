@@ -14,6 +14,7 @@ object AppState {
     @Volatile var deviceName = ""
     @Volatile var battery = ""
     @Volatile var callState = CallState.IDLE
+    @Volatile var callApp: String? = null
     @Volatile var samplesPerSec = 0.0
     @Volatile var nodDev = 0.0
     @Volatile var shakeDev = 0.0
@@ -55,9 +56,15 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("callGestures", true)
         set(v) = p.edit().putBoolean("callGestures", v).apply()
 
-    var holdToHangUp: Boolean
-        get() = p.getBoolean("holdToHangUp", true)
-        set(v) = p.edit().putBoolean("holdToHangUp", v).apply()
+    /** Double tap answers / ends WhatsApp & other app calls (caught as media buttons). */
+    var tapControls: Boolean
+        get() = p.getBoolean("tapControls", true)
+        set(v) = p.edit().putBoolean("tapControls", v).apply()
+
+    /** Touch & hold ("Other" mode) declines a ringing WhatsApp / app call. */
+    var holdDeclines: Boolean
+        get() = p.getBoolean("holdDeclines", true)
+        set(v) = p.edit().putBoolean("holdDeclines", v).apply()
 
     var startOnBoot: Boolean
         get() = p.getBoolean("startOnBoot", false)

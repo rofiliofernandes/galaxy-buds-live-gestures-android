@@ -2,16 +2,15 @@
 
 Head gestures and safer call controls for **Galaxy Buds Live** — works with **WhatsApp** calls too.
 
-| Situation | Do this | Result |
+| Situation | Touch | Head |
 |---|---|---|
-| Call ringing | Nod twice | Answer |
-| Call ringing | Shake head twice | Decline |
-| In a call | Touch & hold a bud → beep → touch & hold again within 3 s | Hang up |
-| Music playing | Shake head twice | Pause |
-| Music paused | Nod twice | Play |
+| Call ringing | Double tap = answer · Touch & hold = decline | Nod once = answer · Shake once = decline |
+| In a call | Double tap = end call | Nothing (nodding/shaking while you talk is safe) |
+| Music | (Buds' normal controls) | Nod twice = play · Shake twice = pause |
 
-Head gestures are switched off during calls, so nodding while you talk never does anything.
-A touch & hold while an earbud is slipping out / being pushed back in is ignored.
+Regular phone calls already work with the Buds' own touch controls. For **WhatsApp and other app
+calls**, the app catches the Buds' taps and presses the call's Answer / Decline / Hang up buttons.
+Looking down at the phone, looking around, or crossing a street doesn't answer or decline.
 
 ## Install
 
@@ -21,8 +20,13 @@ A touch & hold while an earbud is slipping out / being pushed back in is ignored
    - **Grant permissions** (Bluetooth, phone, notifications).
    - **Allow notification access.** Android blocks this for sideloaded apps at first: if the switch is greyed out, go to Settings → Apps → Buds Gestures → ⋮ (top right) → **Allow restricted settings**, then try again.
    - Tap **Start**. Status should change to *Connected to Galaxy Buds Live…* and the head-tracking rate should be above 0.
-   - Tap **Set buds' touch & hold to "Other"** (needed for hang-up).
-4. It starts in **Test mode**: gestures are only listed under *Activity* (with a short beep), nothing is answered or paused. Try nods and shakes, then a test call. When it behaves well, switch Test mode off.
+   - Optional: tap **Set buds' touch & hold to "Other"** so touch & hold can decline WhatsApp calls
+     (in that mode touch & hold no longer switches noise control).
+4. It starts in **Test mode**: everything is only listed under *Activity* (with a short beep for gestures);
+   nothing is answered, declined or paused. Try nods and shakes, then have someone **WhatsApp-call you**
+   and double tap / touch & hold. The *Activity* list shows which earbud buttons reached the app
+   (e.g. `Earbud button: NEXT`). Send that list to Claude if taps don't show up. When it behaves well,
+   switch Test mode off.
 
 ## Tips
 

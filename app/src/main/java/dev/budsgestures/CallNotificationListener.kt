@@ -75,8 +75,11 @@ class CallNotificationListener : NotificationListenerService() {
         ringing = newRinging
         ongoing = newOngoing
         val state = callState(this)
-        if (state != AppState.callState) {
+        val app = (newRinging ?: newOngoing)?.pkg
+        if (state != AppState.callState || app != AppState.callApp) {
             AppState.callState = state
+            AppState.callApp = app
+            GestureService.instance?.onCallChanged(state, app)
             AppState.log("Call state: ${state.name.lowercase().replace('_', ' ')}" +
                 ((newRinging ?: newOngoing)?.let { " (${appLabel(it.pkg)})" } ?: ""))
         }
