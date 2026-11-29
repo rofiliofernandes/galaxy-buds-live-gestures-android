@@ -1,0 +1,240 @@
+package dev.budsgestures
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.View
+import android.widget.LinearLayout
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Feature pages, like the Galaxy Wearable / Galaxy Buds Client menus. */
+class PageActivity : Activity() {
+
+    enum class Page { NOISE, EQUALIZER, FIND, TOUCH, GESTURES, ADVANCED, SYSTEM }
+
+    companion object {
+        fun open(ctx: Context, page: Page) =
+            ctx.startActivity(Intent(ctx, PageActivity::class.java).putExtra("page", page.name))
+    }
+
+    private lateinit var ui: Ui
+    private lateinit var settings: Settings
+    private val refresh: () -> Unit = { ui.refresh() }
+
+    /** The connection, or null (with a message) if the buds aren't connected. */
+    private fun link(): BudsLink? {
+        val l = GestureService.instance?.link
+        if (l == null || !Buds.connected) { ui.toast("Connect your buds first (Start on the main screen)"); return null }
+        return l
+    }
+
+    private val connected get() = Buds.connected && GestureService.instance != null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppState.init(this)
+        ui = Ui(this)
+        settings = Settings(this)
+        when (Page.valueOf(intent.getStringExtra("page") ?: Page.NOISE.name)) {
+            Page.NOISE -> noise()
+            Page.EQUALIZER -> equalizer()
+            Page.FIND -> find()
+            Page.TOUCH -> touch()
+            Page.GESTURES -> gestures()
+            Page.ADVANCED -> advanced()
+            Page.SYSTEM -> system()
+        }
+    }
+
+    override fun onResume() { super.onResume(); AppState.addListener(refresh); ui.refresh() }
+    override fun onPause() { AppState.removeListener(refresh); super.onPause() }
+
+    private fun notConnectedNote(root: LinearLayout) {
+        val n = ui.note("Buds not connected – settings can't be changed right now.")
+        ui.bind { n.visibility = if (connected) View.GONE else View.VISIBLE }
+        root.addView(n)
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    private fun noise() {
+        val root = ui.screen("Noise control", back = true)
+        notConnectedNote(root)
+        root.addView(ui.sectionLabel("Noise cancelling"))
+        root.addView(ui.card(
+            ui.switchRow("Active noise cancelling", "Reduces low-frequency background noise",
+                get = { Buds.anc }, enabled = { connected }) { on -> link()?.setAnc(on) },
+            ui.switchRow("Relieve pressure with ambient sound",
+                "Lets in a little outside sound so your ears feel less blocked",
+                get = { Buds.relieveAmbient == true }, enabled = { connected && Buds.relieveAmbient != null }) { on -> link()?.setRelieveAmbient(on) },
+        ))
+        root.addView(ui.note("Buds Live have no ambient-sound mode; with noise cancelling off you hear your surroundings through the open design."))
+    }
+
+    private fun equalizer() {
+        val root = ui.screen("Equalizer", back = true)
+        notConnectedNote(root)
+        root.addView(ui.sectionLabel("Preset"))
+        root.addView(ui.card(*ui.choiceRows(BudsProtocol.EQ_PRESETS, get = { Buds.equalizer }) { i -> link()?.setEqualizer(i) }.toTypedArray()))
+        root.addView(ui.sectionLabel("Balance"))
+        val balance = ui.slider("Left / right balance", "Left", "Right", 32, get = { Buds.stereoBalance ?: 16 }) { v -> link()?.setStereoBalance(v) }
+        ui.bind { balance.alpha = if (connected && Buds.stereoBalance != null) 1f else 0.45f }
+        root.addView(ui.card(balance))
+        root.addView(ui.note("Centre is the default. Needs buds firmware that supports it."))
+    }
+
+    private fun find() {
+        val root = ui.screen("Find my earbuds", back = true)
+        notConnectedNote(root)
+        root.addView(ui.note("Plays a loud beeping sound from the earbuds. Take them out of your ears first."))
+        root.addView(ui.card(ui.padded(ui.bigButton(
+            label = { if (Buds.finding) "Stop sound" else "Play sound" },
+            primary = { !Buds.finding },
+        ) { val l = link() ?: return@bigButton; if (Buds.finding) l.findStop() else l.findStart() })).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(16)
+        })
+        root.addView(ui.sectionLabel("Mute one earbud"))
+        root.addView(ui.card(
+            ui.switchRow("Mute left", "Only the right earbud beeps", get = { Buds.muteL }, enabled = { connected }) { on -> link()?.muteEarbuds(on, Buds.muteR) },
+            ui.switchRow("Mute right", "Only the left earbud beeps", get = { Buds.muteR }, enabled = { connected }) { on -> link()?.muteEarbuds(Buds.muteL, on) },
+        ))
+    }
+
+    private fun touch() {
+        val root = ui.screen("Touch controls", back = true)
+        root.addView(ui.card(
+            ui.switchRow("Lock touch controls", "For wet hands, washing or rain – head gestures keep working",
+                get = { AppState.touchLocked == true }, enabled = { connected }) { on -> GestureService.instance?.setTouchpadLock(on) },
+        ))
+
+        root.addView(ui.sectionLabel("Touch & hold"))
+        val labels = Buds.TOUCH_OPTIONS.values.toList()
+        val values = Buds.TOUCH_OPTIONS.keys.toList()
+        fun current(left: Boolean): Int {
+            val v = if (left) Buds.touchL else Buds.touchR
+            return if (v == BudsProtocol.TOUCH_OTHER_L || v == BudsProtocol.TOUCH_OTHER_R) values.indexOf(0) else values.indexOf(v).coerceAtLeast(0)
+        }
+        fun setSide(left: Boolean, idx: Int) {
+            val l = link() ?: return
+            var v = values[idx]
+            if (v == 0) v = if (left) BudsProtocol.TOUCH_OTHER_L else BudsProtocol.TOUCH_OTHER_R
+            if (left) l.setTouchOptions(v, Buds.touchR) else l.setTouchOptions(Buds.touchL, v)
+        }
+        root.addView(ui.card(
+            ui.actionRow("Left earbud", sub = { Buds.touchLabel(Buds.touchL) }) { ui.pick("Left touch & hold", labels, current(true)) { setSide(true, it) } },
+            ui.actionRow("Right earbud", sub = { Buds.touchLabel(Buds.touchR) }) { ui.pick("Right touch & hold", labels, current(false)) { setSide(false, it) } },
+        ))
+        root.addView(ui.note("\"Other\" lets this app decide what a hold does (below) – needed for declining WhatsApp calls and the both-buds lock."))
+
+        root.addView(ui.sectionLabel("This app's hold actions (\"Other\")"))
+        val actions = HoldAction.entries
+        root.addView(ui.card(
+            ui.actionRow("Left hold", sub = { settings.leftHold.label }) {
+                ui.pick("Left hold", actions.map { it.label }, actions.indexOf(settings.leftHold)) { settings.leftHold = actions[it] }
+            },
+            ui.actionRow("Right hold", sub = { settings.rightHold.label }) {
+                ui.pick("Right hold", actions.map { it.label }, actions.indexOf(settings.rightHold)) { settings.rightHold = actions[it] }
+            },
+            ui.switchRow("Hold both earbuds", "Lock the phone (hold both within 2 s)", get = { settings.bothHoldLocks }) { settings.bothHoldLocks = it },
+            ui.switchRow("Hold to decline app calls", "Decline a ringing WhatsApp / app call", get = { settings.holdDeclines }) { settings.holdDeclines = it },
+        ))
+        root.addView(ui.note("A single hold acts about 2 s after the buds register it – the app waits to see if the other earbud is held too."))
+
+        root.addView(ui.sectionLabel("Calls from apps"))
+        root.addView(ui.card(
+            ui.switchRow("Double tap in app calls", "Answer or end WhatsApp & other app calls", get = { settings.tapControls }) {
+                settings.tapControls = it
+                GestureService.instance?.onCallChanged(AppState.callState, AppState.callApp)
+            },
+        ))
+    }
+
+    private fun gestures() {
+        val root = ui.screen("Head gestures", back = true)
+        root.addView(ui.card(
+            ui.switchRow("Test mode", "Only list detected gestures – nothing is answered, paused or locked", get = { settings.testMode }) { settings.testMode = it },
+        ))
+        root.addView(ui.sectionLabel("Gestures"))
+        root.addView(ui.card(
+            ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
+            ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – the call ends after 3 s. Straighten up to cancel.",
+                get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
+            ui.switchRow("Music", "Nod twice to play · shake twice to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
+        ))
+        root.addView(ui.sectionLabel("Sensitivity"))
+        root.addView(ui.card(ui.segmented("How big a nod or shake must be", null, listOf("Less", "Normal", "More"),
+            get = { settings.sensitivity }) { settings.sensitivity = it; GestureService.instance?.applySettings() }))
+        root.addView(ui.sectionLabel("Live"))
+        val live = ui.text("", 13f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }
+        ui.bind {
+            live.text = "Head tracking  %.1f/s\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f  (left +)".format(
+                AppState.samplesPerSec, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
+        }
+        root.addView(ui.card(ui.padded(live)))
+    }
+
+    private fun advanced() {
+        val root = ui.screen("Advanced", back = true)
+        notConnectedNote(root)
+        root.addView(ui.card(
+            ui.switchRow("Seamless earbud connection", "Lets the buds switch between your Samsung devices on the same account",
+                get = { Buds.seamless }, enabled = { connected }) { on -> link()?.setSeamless(on) },
+            ui.switchRow("Call path control", "Controls whether calls are routed to the earbuds automatically",
+                get = { Buds.callPathControl == true }, enabled = { connected && Buds.callPathControl != null }) { on -> link()?.setCallPathControl(on) },
+        ))
+        root.addView(ui.sectionLabel("App"))
+        root.addView(ui.card(
+            ui.switchRow("Start after reboot", "Run automatically when the phone starts", get = { settings.startOnBoot }) { settings.startOnBoot = it },
+        ))
+    }
+
+    private fun system() {
+        val root = ui.screen("About & system", back = true)
+        notConnectedNote(root)
+        if (connected) GestureService.instance?.link?.requestVersions()
+
+        root.addView(ui.sectionLabel("Earbuds"))
+        fun info(title: String, value: () -> String) = ui.actionRow(title, sub = value) {}
+        root.addView(ui.card(
+            info("Model") { "Galaxy Buds Live (SM-R180) · ${AppState.deviceName}" },
+            info("Firmware") { Buds.versions?.let { "Left ${it.firmwareL} · Right ${it.firmwareR}" } ?: "–" },
+            info("Hardware") { Buds.versions?.let { "Left ${it.hardwareL} · Right ${it.hardwareR}" } ?: "–" },
+            info("Touch firmware") { Buds.versions?.let { "Left ${it.touchL} · Right ${it.touchR}" } ?: "–" },
+            info("Status revision") { if (Buds.revision > 0) Buds.revision.toString() else "–" },
+        ))
+
+        root.addView(ui.sectionLabel("Self test"))
+        val results = ui.text("", 14f, Ui.C.SUB)
+        val fmt = SimpleDateFormat("HH:mm", Locale.US)
+        ui.bind {
+            val r = Buds.selfTest
+            results.text = if (r == null) "Checks the earbuds' sensors, battery and firmware."
+            else "Last run ${fmt.format(Date(Buds.selfTestAt))}\n\n" + r.joinToString("\n") { (name, ok) -> (if (ok) "✓  " else "✗  ") + name }
+        }
+        root.addView(ui.card(ui.padded(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(results)
+            addView(ui.bigButton({ "Run self test" }) { link()?.selfTest() }.apply {
+                (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(16)
+            })
+        })))
+        root.addView(ui.note("A proximity-sensor \"✗\" is common when the buds aren't in your ears during the test."))
+
+        root.addView(ui.sectionLabel("Reset"))
+        root.addView(ui.card(
+            ui.actionRow("Pairing mode", staticSub = "Disconnect and make the buds visible to pair a new device") {
+                ui.confirm("Enter pairing mode?", "The buds disconnect from this phone and become visible for pairing.", "Pairing mode") { link()?.pairingMode() }
+            },
+            ui.actionRow("Factory reset", staticSub = "Restore the buds to factory settings") {
+                ui.confirm("Factory reset the buds?",
+                    "All buds settings are reset and they disconnect. You'll need to pair them again with every device (phone, laptop).",
+                    "Reset") { link()?.factoryReset() }
+            },
+        ))
+        root.addView(ui.note("Based on the open-source Galaxy Buds Client by Tim Schneeberger (GPL-3.0)."))
+    }
+}
