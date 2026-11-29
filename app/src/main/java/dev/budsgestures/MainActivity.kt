@@ -52,7 +52,8 @@ class MainActivity : Activity() {
             },
             ui.switchRow("Lock touch controls", "For wet hands – head gestures keep working",
                 get = { AppState.touchLocked == true }, enabled = { connected }) { on -> GestureService.instance?.setTouchpadLock(on) },
-            ui.switchRow("Test mode", "Gestures are only listed, nothing happens", get = { settings.testMode }) { settings.testMode = it },
+            ui.switchRow("Test mode", "On: gestures only beep and are listed in the log. Turn off to really play, pause, answer and hang up.",
+                get = { settings.testMode }) { settings.testMode = it },
         ))
 
         // Feature menu

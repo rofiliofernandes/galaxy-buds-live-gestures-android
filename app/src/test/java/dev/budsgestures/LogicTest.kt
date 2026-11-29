@@ -201,27 +201,6 @@ class LogicTest {
         assertTrue(!d.onKey(2.5, DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE))
     }
 
-    @Test fun holdBothBuds() {
-        val h = HoldCombiner()
-        assertEquals(null, h.onHold(HoldCombiner.Side.LEFT, 10.0))
-        assertEquals(HoldCombiner.Result.Both, h.onHold(HoldCombiner.Side.RIGHT, 11.6))   // relayed bud arrives late
-        assertEquals(null, h.due(12.5))
-    }
-
-    @Test fun holdOneBud() {
-        val h = HoldCombiner()
-        assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 10.0))
-        assertEquals(null, h.due(11.0))
-        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.RIGHT), h.due(12.0))
-    }
-
-    @Test fun holdsTooFarApartAreTwoSingles() {
-        val h = HoldCombiner()
-        h.onHold(HoldCombiner.Side.LEFT, 10.0)
-        assertEquals(HoldCombiner.Result.Single(HoldCombiner.Side.LEFT), h.due(12.0))
-        assertEquals(null, h.onHold(HoldCombiner.Side.RIGHT, 13.5))
-    }
-
     // ------------------------------------------------------------ Buds Live status decoding
 
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }

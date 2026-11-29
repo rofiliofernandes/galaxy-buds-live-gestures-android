@@ -135,9 +135,6 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()
 
-    var bothHoldLocks: Boolean
-        get() = p.getBoolean("bothHoldLocks", true)
-        set(v) = p.edit().putBoolean("bothHoldLocks", v).apply()
 
     var leftHold: HoldAction
         get() = HoldAction.from(p.getString("leftHold", null), HoldAction.VOLUME_DOWN)
@@ -169,6 +166,7 @@ enum class HoldAction(val label: String) {
     VOLUME_UP("Volume up"),
     PLAY_PAUSE("Play / pause"),
     ASSISTANT("Assistant"),
+    LOCK("Lock phone"),
     NONE("Nothing");
 
     companion object {

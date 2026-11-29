@@ -62,39 +62,3 @@ fun keyName(code: Int): String = when (code) {
     88 -> "PREVIOUS"
     else -> "key $code"
 }
-
-/**
- * Touch & hold ("Other" mode) on the left/right bud:
- *  - both buds held within [bothWindow] seconds -> BOTH (immediately on the second hold)
- *  - otherwise a single hold is reported once [bothWindow] has passed without the other bud.
- */
-class HoldCombiner(private val bothWindow: Double = 2.0) {
-    enum class Side { LEFT, RIGHT }
-    sealed class Result {
-        data class Single(val side: Side) : Result()
-        object Both : Result()
-    }
-
-    private var pendingSide: Side? = null
-    private var pendingAt = 0.0
-
-    /** Call on every hold. Returns BOTH right away, or null (then call [due] after [bothWindow]). */
-    fun onHold(side: Side, t: Double): Result? {
-        val p = pendingSide
-        if (p != null && p != side && t - pendingAt <= bothWindow) {
-            pendingSide = null
-            return Result.Both
-        }
-        pendingSide = side
-        pendingAt = t
-        return null
-    }
-
-    /** Call [bothWindow] after a hold: returns the single hold if no second bud followed. */
-    fun due(t: Double): Result? {
-        val p = pendingSide ?: return null
-        if (t - pendingAt < bothWindow) return null
-        pendingSide = null
-        return Result.Single(p)
-    }
-}

@@ -128,7 +128,7 @@ class PageActivity : Activity() {
             ui.actionRow("Left earbud", sub = { Buds.touchLabel(Buds.touchL) }) { ui.pick("Left touch & hold", labels, current(true)) { setSide(true, it) } },
             ui.actionRow("Right earbud", sub = { Buds.touchLabel(Buds.touchR) }) { ui.pick("Right touch & hold", labels, current(false)) { setSide(false, it) } },
         ))
-        root.addView(ui.note("\"Other\" lets this app decide what a hold does (below) – needed for declining WhatsApp calls and the both-buds lock."))
+        root.addView(ui.note("\"Other\" lets this app decide what a hold does (below) – also needed for declining WhatsApp calls."))
 
         root.addView(ui.sectionLabel("This app's hold actions (\"Other\")"))
         val actions = HoldAction.entries
@@ -139,10 +139,10 @@ class PageActivity : Activity() {
             ui.actionRow("Right hold", sub = { settings.rightHold.label }) {
                 ui.pick("Right hold", actions.map { it.label }, actions.indexOf(settings.rightHold)) { settings.rightHold = actions[it] }
             },
-            ui.switchRow("Hold both earbuds", "Lock the phone (hold both within 2 s)", get = { settings.bothHoldLocks }) { settings.bothHoldLocks = it },
             ui.switchRow("Hold to decline app calls", "Decline a ringing WhatsApp / app call", get = { settings.holdDeclines }) { settings.holdDeclines = it },
         ))
-        root.addView(ui.note("A single hold acts about 2 s after the buds register it – the app waits to see if the other earbud is held too."))
+        root.addView(ui.note("\"Lock phone\" needs the Accessibility permission. Don't hold both earbuds at once: " +
+            "holding both for about 3 s is Samsung's built-in gesture for pairing mode."))
 
         root.addView(ui.sectionLabel("Calls from apps"))
         root.addView(ui.card(
