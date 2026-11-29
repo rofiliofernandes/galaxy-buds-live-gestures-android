@@ -93,6 +93,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 return
             } catch (e: Exception) {
                 AppState.log("Connection error: ${e.message}")
+                status("Connection error – see Activity")
             }
             closeSocket()
             if (running) sleep(4000)
@@ -104,7 +105,6 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         status("Connecting to ${AppState.deviceName}…")
         val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
         try {
-            adapter?.cancelDiscovery()
             s.connect()
         } catch (e: IOException) {
             try { s.close() } catch (_: IOException) {}
@@ -215,13 +215,15 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     } catch (e: IOException) { false }
 
     private fun closeSocket() {
+        val wasConnected = socket != null
         try { socket?.close() } catch (_: IOException) {}
         socket = null
         out = null
         lastPlacement = -1
         AppState.touchLocked = null
         AppState.holdIsOther = null
-        if (running) status("Disconnected")
+        // Keep a more specific message (e.g. "Can't open the Buds' settings channel") if we never connected.
+        if (running && wasConnected) status("Disconnected")
     }
 
     private fun status(s: String) {
