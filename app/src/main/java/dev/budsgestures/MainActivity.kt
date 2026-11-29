@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var liveText: TextView
     private lateinit var logText: TextView
     private lateinit var startStop: Button
+    private lateinit var lockButton: Button
     private val refresh: () -> Unit = { render() }
 
     private val runtimePermissions: Array<String>
@@ -60,6 +61,17 @@ class MainActivity : Activity() {
             render()
         }
         root.addView(startStop)
+
+        root.addView(header("Touch lock"))
+        root.addView(text("Wet hands can trigger the buds' touch controls. Lock them while washing, " +
+            "exercising or in the rain – head gestures keep working. Also available from the app's " +
+            "notification and as a quick-settings tile (\"Buds touch\": edit your quick settings to add it)."))
+        lockButton = button("Lock touch controls") {
+            val svc = GestureService.instance
+            if (svc == null) toast("Start the service and connect the buds first")
+            else if (!svc.toggleTouchpadLock()) toast("Buds not connected")
+        }
+        root.addView(lockButton)
 
         root.addView(header("2 · Gestures"))
         root.addView(switch("Test mode – only show detected gestures, don't act", settings.testMode) { settings.testMode = it })
@@ -122,11 +134,21 @@ class MainActivity : Activity() {
             append(if (notifAccess) "✓ Notification access on" else "✗ Notification access off (needed for calls & music)")
         }
         startStop.text = if (AppState.serviceRunning) "Stop" else "Start"
+        lockButton.text = when (AppState.touchLocked) {
+            true -> "Unlock touch controls (currently LOCKED)"
+            false -> "Lock touch controls"
+            null -> "Lock touch controls (buds not connected)"
+        }
         statusText.text = buildString {
             append(AppState.connection)
             if (AppState.battery.isNotEmpty() && AppState.serviceRunning) append("\n").append(AppState.battery)
             append("\nCall: ").append(AppState.callState.name.lowercase().replace('_', ' '))
             AppState.callApp?.let { append(" (").append(it).append(")") }
+            when (AppState.holdIsOther) {
+                true -> append("\nTouch & hold: Other (handled by this app)")
+                false -> append("\nTouch & hold: buds' own action")
+                null -> {}
+            }
             if (settings.testMode) append("  ·  TEST MODE")
         }
         liveText.text = "head tracking  %.1f samples/s\nnod   %+.2f\nshake %+.2f".format(

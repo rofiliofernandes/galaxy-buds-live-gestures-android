@@ -39,6 +39,7 @@ class GestureService : Service(), BudsLink.Listener {
         private const val CHANNEL = "buds_gestures"
         private const val NOTIF_ID = 1
         private const val WEAR_IGNORE_S = 1.5
+        const val ACTION_TOGGLE_LOCK = "dev.budsgestures.TOGGLE_LOCK"
         @Volatile var instance: GestureService? = null
             private set
 
@@ -73,7 +74,10 @@ class GestureService : Service(), BudsLink.Listener {
         onCallChanged(AppState.callState, AppState.callApp)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TOGGLE_LOCK) toggleTouchpadLock()
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         link.stop()
@@ -92,6 +96,19 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     fun setTouchAndHoldOther(enable: Boolean): Boolean = link.setTouchAndHoldOther(enable)
+
+    /** Locks/unlocks all touch controls (e.g. wet hands, washing face, rain). */
+    fun setTouchpadLock(lock: Boolean): Boolean {
+        val ok = link.setTouchpadLock(lock)
+        if (ok) {
+            AppState.log(if (lock) "Touch controls locked" else "Touch controls unlocked")
+            updateNotification(if (lock) "Touch locked – head gestures still work" else "Touch unlocked")
+            TouchLockTile.refresh(this)
+        } else AppState.log("Couldn't change touch lock – buds not connected")
+        return ok
+    }
+
+    fun toggleTouchpadLock(): Boolean = setTouchpadLock(AppState.touchLocked != true)
 
     private fun now() = SystemClock.elapsedRealtime() / 1000.0
 
@@ -278,7 +295,12 @@ class GestureService : Service(), BudsLink.Listener {
     private fun buildNotification(text: String): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val toggle = PendingIntent.getService(this, 1,
+            Intent(this, GestureService::class.java).setAction(ACTION_TOGGLE_LOCK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val lockLabel = if (AppState.touchLocked == true) "Unlock touch" else "Lock touch"
         return Notification.Builder(this, CHANNEL)
+            .addAction(Notification.Action.Builder(null, lockLabel, toggle).build())
             .setContentTitle("Buds gestures active")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)

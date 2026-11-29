@@ -62,8 +62,16 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
 
     /** Sets touch & hold on both buds: Other (for hang-up) or noise control. */
     fun setTouchAndHoldOther(enable: Boolean): Boolean =
-        if (enable) send(BudsProtocol.encode(BudsProtocol.SET_TOUCHPAD_OPTION, BudsProtocol.TOUCH_OTHER_L, BudsProtocol.TOUCH_OTHER_R))
-        else send(BudsProtocol.encode(BudsProtocol.SET_TOUCHPAD_OPTION, BudsProtocol.TOUCH_ANC, BudsProtocol.TOUCH_ANC))
+        (if (enable) send(BudsProtocol.encode(BudsProtocol.SET_TOUCHPAD_OPTION, BudsProtocol.TOUCH_OTHER_L, BudsProtocol.TOUCH_OTHER_R))
+        else send(BudsProtocol.encode(BudsProtocol.SET_TOUCHPAD_OPTION, BudsProtocol.TOUCH_ANC, BudsProtocol.TOUCH_ANC)))
+            .also { if (it) { AppState.holdIsOther = enable; AppState.changed() } }
+
+    /** Locks or unlocks all touch controls on the buds. */
+    fun setTouchpadLock(lock: Boolean): Boolean {
+        val ok = send(BudsProtocol.encode(BudsProtocol.LOCK_TOUCHPAD, if (lock) 1 else 0))
+        if (ok) { AppState.touchLocked = lock; AppState.changed() }
+        return ok
+    }
 
     val isConnected get() = socket?.isConnected == true
 
@@ -168,9 +176,18 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 if (lastPlacement != -1 && placement != lastPlacement) listener.onWearChanged()
                 lastPlacement = placement
             }
+            BudsProtocol.TOUCH_UPDATED -> if (m.payload.isNotEmpty()) {
+                AppState.touchLocked = m.payload[0].toInt() != 0
+                AppState.changed()
+            }
             BudsProtocol.EXTENDED_STATUS_UPDATED -> if (m.payload.size >= 8) {
                 battery(m.payload[2], m.payload[3], m.payload[7])
                 lastPlacement = m.payload[6].toInt() and 0xFF
+                if (m.payload.size >= 12) {   // Buds Live layout: [10] touch lock, [11] hold option L|R
+                    AppState.touchLocked = m.payload[10].toInt() != 0
+                    val left = (m.payload[11].toInt() and 0xF0) shr 4
+                    AppState.holdIsOther = left == BudsProtocol.TOUCH_OTHER_L || left == BudsProtocol.TOUCH_OTHER_R
+                }
                 send(BudsProtocol.encode(BudsProtocol.MANAGER_INFO, 1, 1, 34))
             }
         }
@@ -202,6 +219,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         socket = null
         out = null
         lastPlacement = -1
+        AppState.touchLocked = null
+        AppState.holdIsOther = null
         if (running) status("Disconnected")
     }
 

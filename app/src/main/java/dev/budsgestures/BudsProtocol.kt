@@ -19,6 +19,8 @@ object BudsProtocol {
     const val EXTENDED_STATUS_UPDATED = 97
     const val SET_SPATIAL_AUDIO = 124
     const val MANAGER_INFO = 136
+    const val LOCK_TOUCHPAD = 144              // payload: 1 = locked, 0 = unlocked
+    const val TOUCH_UPDATED = 145              // sent by buds: payload[0] = locked
     const val SET_TOUCHPAD_OPTION = 146
     const val SET_TOUCHPAD_OTHER_OPTION = 147   // sent by buds when "touch & hold = Other" fires
     const val SPATIAL_AUDIO_DATA = 194

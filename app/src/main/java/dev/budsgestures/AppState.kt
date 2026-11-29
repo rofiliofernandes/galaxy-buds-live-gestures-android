@@ -19,6 +19,9 @@ object AppState {
     @Volatile var nodDev = 0.0
     @Volatile var shakeDev = 0.0
     @Volatile var serviceRunning = false
+    /** null = unknown (buds not connected yet) */
+    @Volatile var touchLocked: Boolean? = null
+    @Volatile var holdIsOther: Boolean? = null
 
     private val log = ArrayDeque<String>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()

@@ -28,6 +28,16 @@ Looking down at the phone, looking around, or crossing a street doesn't answer o
    (e.g. `Earbud button: NEXT`). Send that list to Claude if taps don't show up. When it behaves well,
    switch Test mode off.
 
+## Touch lock (wet hands)
+
+Wet fingers can make the buds think you're touching & holding. Lock the touch controls while washing,
+exercising or in the rain — head gestures keep working:
+- the **Lock touch** button on the app's notification,
+- the **Buds touch** quick-settings tile (swipe down → edit tiles → add it), or
+- the button in the app.
+
+While locked, the buds ignore all touches, including the built-in call controls.
+
 ## Tips
 
 - Gestures too easy / too hard to trigger → change **Sensitivity**.
