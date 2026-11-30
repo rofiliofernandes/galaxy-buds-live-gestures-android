@@ -212,7 +212,7 @@ class GestureService : Service(), BudsLink.Listener {
             warnedAxes = true
             AppState.log("These buds sit differently from the built-in head settings – calibrate in Head gestures for best results")
         }
-        if (calibrationListener != null) {
+        if (calibrationListener != null || (!settings.gesturesOn && !AppState.practising)) {
             if (ms0() - lastUiMs > 200) { AppState.nodDev = detector.nodDeviation; AppState.shakeDev = detector.shakeDeviation
                 AppState.tiltDev = detector.tiltAngle; AppState.changed(); lastUiMs = ms0() }
             return

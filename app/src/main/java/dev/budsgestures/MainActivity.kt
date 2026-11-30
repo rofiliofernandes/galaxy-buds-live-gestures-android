@@ -47,6 +47,10 @@ class MainActivity : Activity() {
         // Quick toggles
         root.addView(ui.sectionLabel("Quick settings"))
         root.addView(ui.card(
+            ui.switchRow("Head gestures", "Nod, shake and tilt controls", get = { settings.gesturesOn }) {
+                settings.gesturesOn = it
+                AppState.log(if (it) "Head gestures turned on" else "Head gestures turned off")
+            },
             ui.switchRow("Noise cancelling", null, get = { Buds.anc }, enabled = { connected }) { on ->
                 GestureService.instance?.link?.setAnc(on)
             },

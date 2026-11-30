@@ -175,6 +175,9 @@ class PageActivity : Activity() {
         ))
         root.addView(ui.sectionLabel("Gestures"))
         root.addView(ui.card(
+            ui.switchRow("Head gestures", "Master switch – also in Quick settings on the home screen", get = { settings.gesturesOn }) {
+                settings.gesturesOn = it
+            },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
             ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – the call ends after 3 s. Straighten up to cancel.",
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },

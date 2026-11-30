@@ -174,6 +174,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
 
+    /** Master switch for head gestures (quick settings). */
+    var gesturesOn: Boolean
+        get() = p.getBoolean("gesturesOn", true)
+        set(v) = p.edit().putBoolean("gesturesOn", v).apply()
+
     /** Calibrated head axes (turn left, nod down, tilt left – earbud frame) for one pair of buds. */
     fun headAxes(device: String): Triple<DoubleArray, DoubleArray, DoubleArray>? {
         val v = p.getString("axes_$device", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() } ?: return null
