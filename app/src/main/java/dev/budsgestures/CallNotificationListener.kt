@@ -27,6 +27,7 @@ import android.view.KeyEvent
 class CallNotificationListener : NotificationListenerService() {
 
     companion object {
+        private val REMOTE_MIRRORS = listOf("org.kde.kdeconnect", "com.google.android.projection.gearhead")
         @Volatile var instance: CallNotificationListener? = null
             private set
 
@@ -162,15 +163,26 @@ class CallNotificationListener : NotificationListenerService() {
 
     // ------------------------------------------------------------ media
 
-    private fun controllers(): List<MediaController> = try {
-        (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
-            .getActiveSessions(ComponentName(this, CallNotificationListener::class.java))
-    } catch (e: Exception) { emptyList() }
+    /** Media sessions on this phone. Sessions that only mirror another device (KDE Connect's
+     *  copy of the PC's player, for example) are left out unless nothing else exists, otherwise
+     *  a nod would press play on the computer instead of the video on the phone. */
+    private fun controllers(): List<MediaController> {
+        val all = try {
+            (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
+                .getActiveSessions(ComponentName(this, CallNotificationListener::class.java))
+        } catch (e: Exception) { emptyList() }
+        val local = all.filter { c -> REMOTE_MIRRORS.none { c.packageName.startsWith(it) } }
+        return local.ifEmpty { all }
+    }
 
     fun isPlaying(): Boolean = controllers().any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 
     fun play(): String {
-        val c = controllers().firstOrNull()
+        // The most recently used session that is paused (not stopped/never started) is the one
+        // the user was watching or listening to.
+        val list = controllers()
+        val c = list.filter { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+            .maxByOrNull { it.playbackState?.lastPositionUpdateTime ?: 0L } ?: list.firstOrNull()
         if (c != null) { c.transportControls.play(); return "Play (${appLabelForMedia(c)})" }
         mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); return "Play"
     }
