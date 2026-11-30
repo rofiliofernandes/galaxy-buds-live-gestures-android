@@ -211,6 +211,9 @@ class PageActivity : Activity() {
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     android.net.Uri.parse("package:$packageName")))
             },
+            ui.actionRow("Show the pop-up now", staticSub = "Preview it without reconnecting your buds") {
+                if (!Buds.connected) ui.toast("Connect your buds first") else ConnectPopup.show(this)
+            },
         ))
     }
 

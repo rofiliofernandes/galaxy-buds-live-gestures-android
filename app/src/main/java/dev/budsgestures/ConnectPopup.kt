@@ -16,7 +16,10 @@ import android.provider.Settings as SysSettings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.animation.ValueAnimator
+import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -53,10 +56,13 @@ object ConnectPopup {
             text = s; textSize = size; setTextColor(color); gravity = Gravity.CENTER
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
+        val popIns = mutableListOf<View>()            // pictures that drop in one after another
+        val counters = mutableListOf<Pair<TextView, Int>>()   // percentages that count up
         fun budColumn(bud: View, pct: Int) = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(bud)
-            addView(text("$pct%", 15f, Ui.C.TEXT, bold = true).apply { setPadding(0, dp(6), 0, 0) })
+            addView(bud); popIns += bud
+            val t = text("0%", 15f, Ui.C.TEXT, bold = true).apply { setPadding(0, dp(6), 0, 0) }
+            addView(t); counters += t to pct
         }
 
         val card = LinearLayout(ctx).apply {
@@ -77,9 +83,10 @@ object ConnectPopup {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                         addView(View(ctx).apply {
                             background = GradientDrawable().apply { setColor(Color.parseColor("#3A3A42")); cornerRadius = dp(14).toFloat() }
+                            popIns += this
                         }, LinearLayout.LayoutParams(dp(56), dp(44)))
                         addView(text("Case", 12f, Ui.C.SUB).apply { setPadding(0, dp(8), 0, 0) })
-                        addView(text("$c%", 15f, Ui.C.TEXT, bold = true))
+                        addView(text("0%", 15f, Ui.C.TEXT, bold = true).also { counters += it to c })
                     })
                 }
             })
@@ -107,16 +114,53 @@ object ConnectPopup {
         try {
             wm.addView(holder, lp)
             current = holder
-            holder.translationY = dp(240).toFloat()
-            holder.animate().translationY(0f).setDuration(350).setInterpolator(DecelerateInterpolator()).start()
-            main.postDelayed({ dismiss(ctx) }, SHOW_MS)
+            // Slide up with a little overshoot, then drop the earbuds and case in one by one
+            // and count the batteries up – like the iPhone AirPods card.
+            holder.translationY = dp(320).toFloat()
+            holder.animate().translationY(0f).setDuration(450).setInterpolator(OvershootInterpolator(0.9f)).start()
+            popIns.forEachIndexed { i, v ->
+                v.alpha = 0f; v.scaleX = 0.6f; v.scaleY = 0.6f; v.translationY = -dp(24).toFloat()
+                v.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setStartDelay(250L + i * 120L).setDuration(420).setInterpolator(OvershootInterpolator(1.6f)).start()
+            }
+            counters.forEachIndexed { i, (tv, target) ->
+                ValueAnimator.ofInt(0, target).apply {
+                    startDelay = 350L + i * 120L; duration = 700; interpolator = DecelerateInterpolator()
+                    addUpdateListener { tv.text = "${it.animatedValue}%" }
+                    start()
+                }
+            }
+            // Swipe down to dismiss; a tap opens the app
+            var downY = 0f
+            card.setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downY = e.rawY; main.removeCallbacks(autoHide); true }
+                    MotionEvent.ACTION_MOVE -> { holder.translationY = (e.rawY - downY).coerceAtLeast(0f); true }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val dy = e.rawY - downY
+                        when {
+                            dy > dp(60) -> dismiss(ctx)
+                            dy < dp(8) && e.actionMasked == MotionEvent.ACTION_UP -> v.performClick()
+                            else -> { holder.animate().translationY(0f).setDuration(200).start(); main.postDelayed(autoHide, SHOW_MS) }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            autoHideCtx = ctx
+            main.postDelayed(autoHide, SHOW_MS)
         } catch (e: Exception) {
             AppState.detail("Couldn't show pop-up: ${e.message}")
             showNotification(ctx)
         }
     }
 
+    private var autoHideCtx: Context? = null
+    private val autoHide = Runnable { autoHideCtx?.let { dismiss(it) } }
+
     private fun dismiss(ctx: Context) {
+        main.removeCallbacks(autoHide)
         val v = current ?: return
         current = null
         val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
