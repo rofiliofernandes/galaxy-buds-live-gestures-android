@@ -179,6 +179,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("gesturesOn", true)
         set(v) = p.edit().putBoolean("gesturesOn", v).apply()
 
+    /** Connect pop-up at the top of the screen instead of the bottom. */
+    var popupTop: Boolean
+        get() = p.getBoolean("popupTop", false)
+        set(v) = p.edit().putBoolean("popupTop", v).apply()
+
     /** Calibrated head axes (turn left, nod down, tilt left – earbud frame) for one pair of buds. */
     fun headAxes(device: String): Triple<DoubleArray, DoubleArray, DoubleArray>? {
         val v = p.getString("axes_$device", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() } ?: return null

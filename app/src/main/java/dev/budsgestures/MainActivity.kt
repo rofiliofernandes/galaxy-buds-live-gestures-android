@@ -51,6 +51,7 @@ class MainActivity : Activity() {
                 settings.gesturesOn = it
                 AppState.log(if (it) "Head gestures turned on" else "Head gestures turned off")
             },
+            ui.switchRow("Connect pop-up", "Battery card when your buds connect", get = { settings.connectPopup }) { settings.connectPopup = it },
             ui.switchRow("Noise cancelling", null, get = { Buds.anc }, enabled = { connected }) { on ->
                 GestureService.instance?.link?.setAnc(on)
             },

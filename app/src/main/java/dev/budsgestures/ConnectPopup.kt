@@ -24,7 +24,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * iPhone-style pop-up when the buds connect: a card slides up from the bottom showing both
+ * iPhone-style pop-up when the buds connect: a card slides in from the bottom (or top) showing both
  * earbuds and the case with their battery, then hides after a few seconds.
  * Needs "Display over other apps"; without it a short heads-up notification is shown instead.
  */
@@ -50,6 +50,8 @@ object ConnectPopup {
 
     private fun showOverlay(ctx: Context) {
         dismiss(ctx)
+        val top = Settings(ctx).popupTop
+        popupAtTop = top
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         fun text(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
@@ -103,8 +105,8 @@ object ConnectPopup {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM
-            y = dp(24)
+            gravity = if (top) Gravity.TOP else Gravity.BOTTOM
+            y = if (top) dp(36) else dp(24)
             horizontalMargin = 0f
         }
         val holder = LinearLayout(ctx).apply {
@@ -116,7 +118,7 @@ object ConnectPopup {
             current = holder
             // Slide up with a little overshoot, then drop the earbuds and case in one by one
             // and count the batteries up – like the iPhone AirPods card.
-            holder.translationY = dp(320).toFloat()
+            holder.translationY = (if (top) -dp(320) else dp(320)).toFloat()
             holder.animate().translationY(0f).setDuration(450).setInterpolator(OvershootInterpolator(0.9f)).start()
             popIns.forEachIndexed { i, v ->
                 v.alpha = 0f; v.scaleX = 0.6f; v.scaleY = 0.6f; v.translationY = -dp(24).toFloat()
@@ -135,12 +137,16 @@ object ConnectPopup {
             card.setOnTouchListener { v, e ->
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> { downY = e.rawY; main.removeCallbacks(autoHide); true }
-                    MotionEvent.ACTION_MOVE -> { holder.translationY = (e.rawY - downY).coerceAtLeast(0f); true }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // Swipe towards the nearest screen edge to dismiss
+                    MotionEvent.ACTION_MOVE -> {
                         val dy = e.rawY - downY
+                        holder.translationY = if (top) dy.coerceAtMost(0f) else dy.coerceAtLeast(0f); true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val dy = (e.rawY - downY) * (if (top) -1 else 1)
                         when {
                             dy > dp(60) -> dismiss(ctx)
-                            dy < dp(8) && e.actionMasked == MotionEvent.ACTION_UP -> v.performClick()
+                            kotlin.math.abs(dy) < dp(8) && e.actionMasked == MotionEvent.ACTION_UP -> v.performClick()
                             else -> { holder.animate().translationY(0f).setDuration(200).start(); main.postDelayed(autoHide, SHOW_MS) }
                         }
                         true
@@ -157,6 +163,7 @@ object ConnectPopup {
     }
 
     private var autoHideCtx: Context? = null
+    private var popupAtTop = false
     private val autoHide = Runnable { autoHideCtx?.let { dismiss(it) } }
 
     private fun dismiss(ctx: Context) {
@@ -164,7 +171,8 @@ object ConnectPopup {
         val v = current ?: return
         current = null
         val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        v.animate().translationY(v.height.toFloat() + 100f).setDuration(250).withEndAction {
+        val away = v.height.toFloat() + 200f
+        v.animate().translationY(if (popupAtTop) -away else away).setDuration(250).withEndAction {
             try { wm.removeView(v) } catch (_: Exception) {}
         }.start()
     }
