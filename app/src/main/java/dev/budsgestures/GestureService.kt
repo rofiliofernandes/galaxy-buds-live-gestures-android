@@ -114,6 +114,27 @@ class GestureService : Service(), BudsLink.Listener {
         main.postDelayed(stopIfStillDisconnected, 20_000)
     }
 
+    /** Pretend a call is ringing (20 s) or in progress (30 s) so the gestures can be tried safely. */
+    fun startPractice(state: CallState) {
+        AppState.practiceState = state
+        AppState.practiceUntil = SystemClock.elapsedRealtime() + if (state == CallState.RINGING) 20_000 else 30_000
+        AppState.log(if (state == CallState.RINGING) "Practice: call ringing – nod once to answer or shake once to decline"
+                     else "Practice: in a call – tilt your head left and hold for 3 s")
+        main.removeCallbacks(practiceTimeout)
+        main.postDelayed(practiceTimeout, AppState.practiceUntil - SystemClock.elapsedRealtime())
+        AppState.changed()
+    }
+
+    private val practiceTimeout = Runnable {
+        if (AppState.practiceState != null) { AppState.log("Practice ended"); endPractice() }
+    }
+
+    private fun endPractice() {
+        AppState.practiceState = null
+        main.removeCallbacks(practiceTimeout)
+        AppState.changed()
+    }
+
     fun applySettings() {
         val (n, s) = settings.thresholds()
         detector.setThresholds(n, s)
@@ -146,7 +167,7 @@ class GestureService : Service(), BudsLink.Listener {
     // ---------------------------------------------------- BudsLink events (background thread)
 
     override fun onQuaternion(q: FloatArray) {
-        val mode = when (AppState.callState) {
+        val mode = when (AppState.gestureCallState()) {
             CallState.RINGING -> GestureDetector.Mode.SINGLE
             CallState.IN_CALL -> GestureDetector.Mode.IN_CALL
             CallState.IDLE -> GestureDetector.Mode.DOUBLE
@@ -170,7 +191,8 @@ class GestureService : Service(), BudsLink.Listener {
     // ---------------------------------------------------- head gestures (main thread)
 
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
-        val state = AppState.callState
+        val state = AppState.gestureCallState()
+        val practice = AppState.practising
 
         // In a call: tilt head left and hold -> beep every second -> hang up after 3 s
         when (g) {
@@ -179,7 +201,7 @@ class GestureService : Service(), BudsLink.Listener {
                 val secs = detector.tiltSeconds
                 if (secs == 1) AppState.log("Head tilted left – keep holding to hang up")
                 AppState.detail("Tilt held $secs s")
-                beep(ToneGenerator.TONE_PROP_BEEP, 150, AudioManager.STREAM_VOICE_CALL)
+                beep(ToneGenerator.TONE_PROP_BEEP, 150, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
                 return
             }
             GestureDetector.Gesture.TILT_CANCEL -> {
@@ -188,7 +210,8 @@ class GestureService : Service(), BudsLink.Listener {
             }
             GestureDetector.Gesture.TILT_HANGUP -> {
                 if (!settings.tiltHangUp) return
-                beep(ToneGenerator.TONE_PROP_BEEP2, 250, AudioManager.STREAM_VOICE_CALL)
+                beep(ToneGenerator.TONE_PROP_BEEP2, 250, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
+                if (practice) { AppState.log("Practice: tilt held 3 s – would hang up ✓"); endPractice(); return }
                 if (settings.testMode) { AppState.log("Tilt held 3 s – would hang up (test mode)"); return }
                 val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
                 AppState.log("Tilt held 3 s → $r"); updateNotification(r)
@@ -199,6 +222,14 @@ class GestureService : Service(), BudsLink.Listener {
 
         val nod = g == GestureDetector.Gesture.NOD
         val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
+        if (practice) {
+            if (state == CallState.RINGING) {
+                AppState.log("Practice: $name – would ${if (nod) "answer" else "decline"} ✓")
+                beep(ToneGenerator.TONE_PROP_ACK, 150, AudioManager.STREAM_MUSIC)
+                endPractice()
+            } else AppState.log("Practice: $name ignored (head gestures are off during a call – tilt left & hold instead)")
+            return
+        }
         if (settings.testMode) {
             val would = when (state) {
                 CallState.RINGING -> if (nod) "answer" else "decline"

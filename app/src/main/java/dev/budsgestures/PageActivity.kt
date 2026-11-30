@@ -165,6 +165,29 @@ class PageActivity : Activity() {
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
             ui.switchRow("Music", "Nod twice to play · shake twice to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
         ))
+        root.addView(ui.sectionLabel("Practice"))
+        val practiceStatus = ui.text("", 14f, Ui.C.SUB)
+        ui.bind {
+            practiceStatus.text = when {
+                !connected -> "Connect your buds to practise."
+                AppState.practising && AppState.practiceState == CallState.RINGING ->
+                    "Pretend call ringing… nod once to answer or shake once to decline."
+                AppState.practising -> "Pretend call in progress… tilt your head left and hold – listen for the beeps."
+                else -> "Try the call gestures without a real call. Nothing is answered or hung up."
+            }
+        }
+        root.addView(ui.card(
+            ui.padded(practiceStatus),
+            ui.actionRow("Practise: call ringing", staticSub = "20 seconds – nod or shake") {
+                val svc = GestureService.instance
+                if (svc == null || !Buds.connected) ui.toast("Connect your buds first") else svc.startPractice(CallState.RINGING)
+            },
+            ui.actionRow("Practise: in a call", staticSub = "30 seconds – tilt left & hold to hang up") {
+                val svc = GestureService.instance
+                if (svc == null || !Buds.connected) ui.toast("Connect your buds first") else svc.startPractice(CallState.IN_CALL)
+            },
+        ))
+
         root.addView(ui.sectionLabel("Sensitivity"))
         root.addView(ui.card(ui.segmented("How big a nod or shake must be", null, listOf("Less", "Normal", "More"),
             get = { settings.sensitivity }) { settings.sensitivity = it; GestureService.instance?.applySettings() }))

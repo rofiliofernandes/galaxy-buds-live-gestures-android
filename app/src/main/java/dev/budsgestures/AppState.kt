@@ -15,6 +15,20 @@ object AppState {
     @Volatile var battery = ""
     @Volatile var callState = CallState.IDLE
     @Volatile var callApp: String? = null
+
+    /** Practice mode: pretend a call is ringing / in progress until [practiceUntil] (elapsedRealtime ms). */
+    @Volatile var practiceState: CallState? = null
+    @Volatile var practiceUntil = 0L
+
+    /** The call state gestures should use: a practice call if one is running, otherwise the real one. */
+    fun gestureCallState(): CallState {
+        val p = practiceState
+        if (p != null && android.os.SystemClock.elapsedRealtime() < practiceUntil) return p
+        practiceState = null
+        return callState
+    }
+
+    val practising get() = practiceState != null && android.os.SystemClock.elapsedRealtime() < practiceUntil
     @Volatile var samplesPerSec = 0.0
     @Volatile var nodDev = 0.0
     @Volatile var shakeDev = 0.0
