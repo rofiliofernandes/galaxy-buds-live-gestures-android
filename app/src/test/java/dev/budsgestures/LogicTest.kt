@@ -232,6 +232,14 @@ class LogicTest {
         assertEquals(5, e.touchL); assertEquals(6, e.touchR)
         assertTrue(e.anc); assertTrue(e.seamless)
         assertEquals(true, e.relieveAmbient); assertEquals(16, e.stereoBalance); assertEquals(true, e.callPathControl)
+        assertEquals(0, e.colorL); assertEquals(0, e.colorR)
+    }
+
+    @Test fun extendedStatusColour() {
+        // Mystic Bronze = 280 = 0x0118, stored little-endian at bytes 14-15 (left) and 16-17 (right)
+        val p = bytes(9, 0, 97, 94, 1, 0, 0x12, 101, 0, 1, 0, 0x56, 1, 0, 0x18, 1, 0x18, 1, 0, 0, 3, 1, 16, 0, 1)
+        val e = BudsProtocol.parseExtendedStatus(p)!!
+        assertEquals(280, e.colorL); assertEquals(280, e.colorR)
     }
 
     @Test fun caseBatteryValidValueKept() {

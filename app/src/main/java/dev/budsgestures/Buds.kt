@@ -21,6 +21,8 @@ object Buds {
     @Volatile var seamless = true
     @Volatile var callPathControl: Boolean? = null
     @Volatile var touchL = 0
+    @Volatile var colorL = 0
+    @Volatile var colorR = 0
     @Volatile var touchR = 0
 
     @Volatile var finding = false
@@ -49,6 +51,7 @@ object Buds {
         stereoBalance = e.stereoBalance
         callPathControl = e.callPathControl
         touchL = e.touchL; touchR = e.touchR
+        colorL = e.colorL; colorR = e.colorR
     }
 
     fun reset() {

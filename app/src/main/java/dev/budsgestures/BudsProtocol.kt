@@ -195,6 +195,7 @@ object BudsProtocol {
         val relieveAmbient: Boolean?,   // revision >= 5
         val stereoBalance: Int?,        // revision >= 7, 0..32
         val callPathControl: Boolean?,  // revision >= 8
+        val colorL: Int, val colorR: Int, // device colour IDs (e.g. 278 = Mystic Black), 0 if unknown
     )
 
     private fun u(b: ByteArray, i: Int) = b[i].toInt() and 0xFF
@@ -222,6 +223,7 @@ object BudsProtocol {
             relieveAmbient = if (rev >= 5 && p.size > 21) u(p, 21) == 1 else null,
             stereoBalance = if (rev >= 7 && p.size > 22) u(p, 22) else null,
             callPathControl = if (rev >= 8 && p.size > 23) u(p, 23) == 0 else null,
+            colorL = u(p, 14) or (u(p, 15) shl 8), colorR = u(p, 16) or (u(p, 17) shl 8),
         )
     }
 
