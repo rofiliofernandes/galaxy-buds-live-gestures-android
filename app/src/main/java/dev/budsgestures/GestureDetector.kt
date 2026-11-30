@@ -24,7 +24,7 @@ class GestureDetector(
     nodThreshold: Double = 0.18,     // ~10°
     shakeThreshold: Double = 0.35,   // ~20°
     private val tiltThreshold: Double = 0.30,   // ~17° deliberate tilt (casual listening tilt is smaller)
-    private val hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
+    private var hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
     private val maxTilt: Double = 0.96,         // ~55°: beyond this it's rolling over (e.g. in bed), not a head tilt
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
@@ -34,6 +34,7 @@ class GestureDetector(
 
     companion object {
         const val SPEED_SPAN = 0.15      // seconds
+        const val START_WINDOW = 1.3     // s: a tilt counts if it got there from upright within this time
         const val DRIFT_WINDOW = 4.0     // seconds
         const val DRIFT_START = 4.0      // rad net rotation in the window (~230°) = drifting
         const val DRIFT_STOP = 2.0
@@ -166,6 +167,9 @@ class GestureDetector(
 
     fun setThresholds(nodT: Double, shakeT: Double) { nod.t = nodT; shake.t = shakeT }
 
+    /** How many seconds the tilt must be held to hang up (1–3). */
+    fun setHangUpSeconds(s: Int) { hangUpSeconds = s.coerceIn(1, 3) }
+
     /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
     // ------------------------------------------------------------ sensor drift
     //
@@ -293,7 +297,7 @@ class GestureDetector(
         if (tiltSince.isNaN()) {
             // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
             // you've been in for a while).
-            if (tiltAngle > tiltThreshold && t - lastUntilted <= 1.0) { tiltSince = t; ticks = 0 }
+            if (tiltAngle > tiltThreshold && t - lastUntilted <= START_WINDOW) { tiltSince = t; ticks = 0 }
             return null
         }
 

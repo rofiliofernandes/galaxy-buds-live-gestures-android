@@ -135,7 +135,7 @@ class GestureService : Service(), BudsLink.Listener {
         AppState.practiceState = state
         AppState.practiceUntil = SystemClock.elapsedRealtime() + seconds * 1000L
         AppState.log(if (state == CallState.RINGING) "Practice: call ringing – nod once to answer or shake once to decline"
-                     else "Practice: in a call – tilt your head left and hold for 3 s")
+                     else "Practice: in a call – tilt your head left and hold for ${settings.hangUpSeconds} s")
         main.removeCallbacks(practiceTimeout)
         main.postDelayed(practiceTimeout, seconds * 1000L)
         AppState.changed()
@@ -156,6 +156,7 @@ class GestureService : Service(), BudsLink.Listener {
     fun applySettings() {
         val (n, s) = settings.thresholds()
         detector.setThresholds(n, s)
+        detector.setHangUpSeconds(settings.hangUpSeconds)
         axesFor = AppState.deviceName
         detector.setHeadAxes(settings.headAxes(axesFor))
     }
@@ -183,6 +184,7 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     private var warnedAxes = false
+    private var lastAnswerMs = 0L
 
     // During real calls: how much head-tracking data arrives and how far you tilted, every 3 s
     private var callSamples = 0
@@ -357,12 +359,12 @@ class GestureService : Service(), BudsLink.Listener {
                 if (!settings.tiltHangUp && !practice) return
                 beep(ToneGenerator.TONE_PROP_BEEP2, 250, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
                 if (practice) {
-                    AppState.log("Practice: tilt held 3 s – would hang up ✓"); endPractice()
+                    AppState.log("Practice: tilt held – would hang up ✓"); endPractice()
                     practiceEvent(PracticeEvent.HUNG_UP); return
                 }
-                if (settings.testMode) { AppState.log("Tilt held 3 s – would hang up (test mode)"); return }
+                if (settings.testMode) { AppState.log("Tilt held – would hang up (test mode)"); return }
                 val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
-                AppState.log("Tilt held 3 s → $r"); updateNotification(r)
+                AppState.log("Tilt held → $r"); updateNotification(r)
                 return
             }
             else -> {}
@@ -397,8 +399,14 @@ class GestureService : Service(), BudsLink.Listener {
         val listener = CallNotificationListener.instance
         if (listener == null) { AppState.log("$name detected, but notification access is off"); return }
 
+        // WhatsApp can take several seconds to connect after Answer – don't press it again
+        if (state == CallState.RINGING && SystemClock.elapsedRealtime() - lastAnswerMs < 10_000) {
+            AppState.log("$name – already answering, waiting for the call to connect"); return
+        }
         val result: String? = when (state) {
-            CallState.RINGING -> if (!settings.callGestures) null else if (nod) listener.answer() else listener.decline()
+            CallState.RINGING -> if (!settings.callGestures) null else if (nod) {
+                lastAnswerMs = SystemClock.elapsedRealtime(); listener.answer()
+            } else listener.decline()
             CallState.IN_CALL -> null
             CallState.IDLE -> when {
                 !settings.mediaGestures -> null
@@ -407,7 +415,11 @@ class GestureService : Service(), BudsLink.Listener {
             }
         }
         AppState.log("$name → ${result ?: "ignored"}")
-        result?.let { updateNotification(it) }
+        result?.let {
+            updateNotification(it)
+            // A short confirmation tone in the buds, so you know it worked and needn't repeat it
+            beep(if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT, 120, AudioManager.STREAM_MUSIC)
+        }
     }
 
     // ---------------------------------------------------- touch & hold ("Other" mode)

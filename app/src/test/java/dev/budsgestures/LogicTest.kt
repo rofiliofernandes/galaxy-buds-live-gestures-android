@@ -463,4 +463,15 @@ class LogicTest {
         }
         assertEquals(listOf(NOD, TICK, TICK, HANGUP), out)
     }
+
+    @Test fun twoSecondHoldHangsUpAfterOneBeep() {
+        val det = GestureDetector().apply { setHangUpSeconds(2) }
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < 10.0) {
+            val t = i / 50.0; val q = pose(0.0, 0.0, hold(t, 3.0, 7.0, 0.45))
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }; i++
+        }
+        assertEquals(listOf(TICK, HANGUP), out)
+    }
 }

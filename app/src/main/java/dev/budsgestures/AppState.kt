@@ -175,6 +175,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
 
+    /** Seconds the head must stay tilted to hang up (1–3). */
+    var hangUpSeconds: Int
+        get() = p.getInt("hangUpSeconds", 2)
+        set(v) = p.edit().putInt("hangUpSeconds", v.coerceIn(1, 3)).apply()
+
     /** Music: one nod / shake (true, easier on the neck) or two (fewer accidents). */
     var singleMusic: Boolean
         get() = p.getBoolean("singleMusic", true)

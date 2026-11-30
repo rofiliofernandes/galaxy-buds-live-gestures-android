@@ -189,8 +189,10 @@ class PageActivity : Activity() {
                 settings.gesturesOn = it
             },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
-            ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – the call ends after 3 s. Straighten up to cancel.",
+            ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – then the call ends. Straighten up to cancel.",
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
+            ui.segmented("Hold the tilt for", null, listOf("1 s", "2 s", "3 s"),
+                get = { settings.hangUpSeconds - 1 }) { settings.hangUpSeconds = it + 1; GestureService.instance?.applySettings() },
             ui.switchRow("Music", "Nod to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
             ui.segmented("For music, nod or shake", null, listOf("Once", "Twice"),
                 get = { if (settings.singleMusic) 0 else 1 }) { settings.singleMusic = it == 0 },
@@ -200,7 +202,7 @@ class PageActivity : Activity() {
             ui.actionRow("Practice call", staticSub = "Your phone rings – nod to answer, shake to decline, then tilt left & hold to hang up") {
                 PracticeCallActivity.start(this, inCall = false)
             },
-            ui.actionRow("Practise hanging up", staticSub = "Starts already in a call – tilt left & hold for 3 s") {
+            ui.actionRow("Practise hanging up", staticSub = "Starts already in a call – tilt left & hold") {
                 PracticeCallActivity.start(this, inCall = true)
             },
         ))

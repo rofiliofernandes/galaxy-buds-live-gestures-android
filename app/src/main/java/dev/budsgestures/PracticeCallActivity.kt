@@ -136,7 +136,7 @@ class PracticeCallActivity : Activity() {
         callStart = SystemClock.elapsedRealtime()
         tickTimer()
         setDots(0)
-        hint.text = if (gesturesWork) "Tilt your head to the left and hold.\nA beep every second – the call ends after 3 s."
+        hint.text = if (gesturesWork) "Tilt your head to the left and hold.\nA beep every second – then the call ends."
                     else "Buds not connected – tap End to finish."
         GestureService.instance?.startPractice(CallState.IN_CALL)
         bottom.removeAllViews()
@@ -189,7 +189,7 @@ class PracticeCallActivity : Activity() {
                 setDots(0); hint.text = "Straightened up – the call carries on.\nTilt left and hold to try again."
             }
             GestureService.PracticeEvent.HUNG_UP -> if (phase == Phase.IN_CALL) {
-                setDots(3); finishCall("Call ended ✓", "You held the tilt for 3 s – a real call would have been hung up.")
+                setDots(3); finishCall("Call ended ✓", "You held the tilt – a real call would have been hung up.")
             }
         }
     }
