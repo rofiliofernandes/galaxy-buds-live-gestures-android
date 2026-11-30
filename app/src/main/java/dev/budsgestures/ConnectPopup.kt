@@ -68,9 +68,9 @@ object ConnectPopup {
             addView(text("Connected", 13f, Ui.C.SUB).apply { setPadding(0, dp(2), 0, dp(12)) })
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
-                addView(budColumn(BudView(ctx, mirrored = false), Buds.batteryL))
-                addView(View(ctx), LinearLayout.LayoutParams(dp(18), 1))
-                addView(budColumn(BudView(ctx, mirrored = true), Buds.batteryR))
+                addView(budColumn(BudImages.view(ctx, right = false, heightDp = 72), Buds.batteryL))
+                addView(View(ctx), LinearLayout.LayoutParams(dp(8), 1))
+                addView(budColumn(BudImages.view(ctx, right = true, heightDp = 72), Buds.batteryR))
                 Buds.caseBattery?.let { c ->
                     addView(View(ctx), LinearLayout.LayoutParams(dp(28), 1))
                     addView(LinearLayout(ctx).apply {

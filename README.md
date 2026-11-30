@@ -59,4 +59,5 @@ While locked, the buds ignore all touches, including the built-in call controls.
 - Phone call labels are matched in English (Answer / Decline / Hang up / End call).
 
 Protocol details are based on [Galaxy Buds Client](https://github.com/timschneeb/GalaxyBudsClient)
-by Tim Schneeberger. Like it, this app is licensed under the GPL-3.0 (see `LICENSE`).
+by Tim Schneeberger. The earbud pictures (`app/src/main/res/drawable-nodpi/budslive_*.png`) are also
+taken from that project. Like it, this app is licensed under the GPL-3.0 (see `LICENSE`).

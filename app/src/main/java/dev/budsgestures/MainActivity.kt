@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         val sub = ui.text("", 14f, Ui.C.SUB).apply { setPadding(0, ui.dp(4), 0, 0) }
 
         // Earbuds row, like Galaxy Buds Client's home card: info – left bud – right bud – info, case below
-        val budL = BudView(this, mirrored = false); val budR = BudView(this, mirrored = true)
+        val budL = BudImages.view(this, right = false, heightDp = 96); val budR = BudImages.view(this, right = true, heightDp = 96)
         fun info(alignRight: Boolean) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (alignRight) Gravity.END else Gravity.START
@@ -128,8 +128,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, ui.dp(18), 0, 0)
             addView(infoL, ui.weighted())
-            addView(budL, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = ui.dp(12) })
-            addView(budR, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = ui.dp(14); rightMargin = ui.dp(12) })
+            addView(budL, (budL.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = ui.dp(12) })
+            addView(budR, (budR.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = ui.dp(10); rightMargin = ui.dp(12) })
             addView(infoR, ui.weighted())
         }
         val caseLabel = ui.text("Case", 12f, Ui.C.SUB).apply { gravity = Gravity.CENTER }
@@ -171,8 +171,8 @@ class MainActivity : Activity() {
             }
             detL.text = details(d?.voltL, d?.tempL, Buds.placementL)
             detR.text = details(d?.voltR, d?.tempR, Buds.placementR)
-            budL.active = Buds.placementL != BudsProtocol.Placement.DISCONNECTED
-            budR.active = Buds.placementR != BudsProtocol.Placement.DISCONNECTED
+            BudImages.show(budL, right = false, active = Buds.placementL != BudsProtocol.Placement.DISCONNECTED)
+            BudImages.show(budR, right = true, active = Buds.placementR != BudsProtocol.Placement.DISCONNECTED)
             val c = Buds.caseBattery
             caseValue.text = when {
                 Buds.caseAvailableNow && c != null -> "$c%"
