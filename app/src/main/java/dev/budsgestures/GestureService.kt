@@ -107,6 +107,7 @@ class GestureService : Service(), BudsLink.Listener {
         BatteryWidget.update(this)
         val ready = Buds.connected && Buds.batteryL >= 0
         if (ready && !budsReady && settings.connectPopup) ConnectPopup.show(this)
+        if (ready != budsReady) { wasWorn = null; pausedApps = emptyList(); main.removeCallbacks(wearCheck); if (ready) main.postDelayed(wearCheck, 1500) }
         budsReady = ready
     }
 
@@ -262,7 +263,39 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
 
-    override fun onWearChanged() { lastWearChange = now() }
+    override fun onWearChanged() {
+        lastWearChange = now()
+        // Wait a moment so adjusting a bud in your ear doesn't pause and resume the music
+        main.removeCallbacks(wearCheck)
+        main.postDelayed(wearCheck, 1500)
+    }
+
+    // ---------------------------------------------------- wear detection (main thread)
+
+    private var wasWorn: Boolean? = null
+    private var pausedApps: List<String> = emptyList()
+
+    private val wearCheck = Runnable {
+        if (!Buds.connected) { wasWorn = null; return@Runnable }
+        val worn = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+        val before = wasWorn
+        wasWorn = worn
+        if (before == null || before == worn) return@Runnable
+        val listener = CallNotificationListener.instance
+        val inCall = AppState.callState != CallState.IDLE
+        if (!worn) {
+            if (!settings.pauseOnRemove || inCall) return@Runnable
+            if (listener == null) { AppState.log("Buds taken out – can't pause (notification access off)"); return@Runnable }
+            pausedApps = listener.pausePlaying()
+            if (pausedApps.isNotEmpty()) AppState.log("Buds taken out → paused")
+        } else {
+            val apps = pausedApps
+            pausedApps = emptyList()
+            if (!settings.resumeOnWear || inCall || apps.isEmpty() || listener == null) return@Runnable
+            val resumed = listener.resume(apps)
+            if (resumed.isNotEmpty()) AppState.log("Buds back in → resumed ${resumed.joinToString()}")
+        }
+    }
 
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
 

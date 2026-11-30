@@ -220,6 +220,15 @@ class PageActivity : Activity() {
             ui.switchRow("Call path control", "Controls whether calls are routed to the earbuds automatically",
                 get = { Buds.callPathControl == true }, enabled = { connected && Buds.callPathControl != null }) { on -> link()?.setCallPathControl(on) },
         ))
+        root.addView(ui.sectionLabel("Wear detection"))
+        root.addView(ui.card(
+            ui.switchRow("Pause when you take them out", "When both buds are out of your ears, music and videos pause",
+                get = { settings.pauseOnRemove }) { settings.pauseOnRemove = it },
+            ui.switchRow("Resume when you put them back", "Carries on with what was paused, as soon as one bud is back in",
+                get = { settings.resumeOnWear }) { settings.resumeOnWear = it },
+        ))
+        root.addView(ui.note("Uses the buds' in-ear sensors and needs notification access. Nothing happens during calls."))
+
         root.addView(ui.sectionLabel("App"))
         root.addView(ui.card(
             ui.switchRow("Connect automatically", "Start when your Galaxy Buds connect over Bluetooth, stop after they disconnect",

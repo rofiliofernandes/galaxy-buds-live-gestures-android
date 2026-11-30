@@ -180,6 +180,16 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("singleMusic", true)
         set(v) = p.edit().putBoolean("singleMusic", v).apply()
 
+    /** Pause music when both buds come out of your ears. */
+    var pauseOnRemove: Boolean
+        get() = p.getBoolean("pauseOnRemove", true)
+        set(v) = p.edit().putBoolean("pauseOnRemove", v).apply()
+
+    /** Resume it when you put a bud back in (only what this app paused). */
+    var resumeOnWear: Boolean
+        get() = p.getBoolean("resumeOnWear", true)
+        set(v) = p.edit().putBoolean("resumeOnWear", v).apply()
+
     /** Master switch for head gestures (quick settings). */
     var gesturesOn: Boolean
         get() = p.getBoolean("gesturesOn", true)

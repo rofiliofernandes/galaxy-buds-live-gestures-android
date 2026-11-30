@@ -161,6 +161,16 @@ class CallNotificationListener : NotificationListenerService() {
         mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY); return "Play"
     }
 
+    /** Pauses everything that's playing; returns the apps that were paused. */
+    fun pausePlaying(): List<String> = controllers()
+        .filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        .map { it.transportControls.pause(); it.packageName }
+
+    /** Resumes the given apps (the ones [pausePlaying] paused), if they're still paused. */
+    fun resume(packages: List<String>): List<String> = controllers()
+        .filter { it.packageName in packages && it.playbackState?.state != PlaybackState.STATE_PLAYING }
+        .map { it.transportControls.play(); appLabelForMedia(it) }
+
     fun pause(): String {
         val c = controllers().firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
         if (c != null) { c.transportControls.pause(); return "Pause (${appLabelForMedia(c)})" }
