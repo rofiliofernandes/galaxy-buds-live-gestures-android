@@ -74,24 +74,32 @@ object ConnectPopup {
             elevation = dp(8).toFloat()
             addView(text(AppState.deviceName.ifEmpty { "Galaxy Buds" }, 17f, Ui.C.TEXT, bold = true))
             addView(text("Connected", 13f, Ui.C.SUB).apply { setPadding(0, dp(2), 0, dp(12)) })
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+            // Two equal halves – earbuds on the left, case on the right – so the content is
+            // always centred in the card whatever the picture and text sizes are.
+            fun half() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            val buds = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
                 addView(budColumn(BudImages.view(ctx, right = false, heightDp = 72), Buds.batteryL))
                 addView(View(ctx), LinearLayout.LayoutParams(dp(8), 1))
                 addView(budColumn(BudImages.view(ctx, right = true, heightDp = 72), Buds.batteryR))
-                Buds.caseBattery?.let { c ->
-                    addView(View(ctx), LinearLayout.LayoutParams(dp(28), 1))
+            }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+                val c = Buds.caseBattery
+                if (c == null) addView(buds, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                else {
+                    addView(buds, half())
                     addView(LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
                         addView(View(ctx).apply {
                             background = GradientDrawable().apply { setColor(Color.parseColor("#3A3A42")); cornerRadius = dp(14).toFloat() }
                             popIns += this
                         }, LinearLayout.LayoutParams(dp(56), dp(44)))
                         addView(text("Case", 12f, Ui.C.SUB).apply { setPadding(0, dp(8), 0, 0) })
                         addView(text("0%", 15f, Ui.C.TEXT, bold = true).also { counters += it to c })
-                    })
+                    }, half())
                 }
-            })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             setOnClickListener {
                 dismiss(ctx)
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
