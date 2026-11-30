@@ -229,10 +229,13 @@ class MainActivity : Activity() {
             val i = Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))
             try { startActivity(i) } catch (_: Exception) { startActivity(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
+        val overlay = ui.actionRow("Allow the connect pop-up", staticSub = "\"Display over other apps\" – for the card that slides up when your buds connect") {
+            startActivity(Intent(SysSettings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(ui.sectionLabel("Finish setup"))
-            addView(ui.card(perm, notif, battery, access))
+            addView(ui.card(perm, notif, battery, overlay, access))
         }
         ui.bind {
             val p = hasPermissions(); val n = CallNotificationListener.isEnabled(this); val a = LockService.isEnabled(this)
@@ -241,7 +244,9 @@ class MainActivity : Activity() {
             notif.visibility = if (n) View.GONE else View.VISIBLE
             battery.visibility = if (b) View.GONE else View.VISIBLE
             access.visibility = if (a) View.GONE else View.VISIBLE
-            box.visibility = if (p && n && a && b) View.GONE else View.VISIBLE
+            val o = !settings.connectPopup || ConnectPopup.canOverlay(this)
+            overlay.visibility = if (o) View.GONE else View.VISIBLE
+            box.visibility = if (p && n && a && b && o) View.GONE else View.VISIBLE
         }
         return box
     }
