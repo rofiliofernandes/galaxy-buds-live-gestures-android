@@ -230,6 +230,8 @@ class GestureService : Service(), BudsLink.Listener {
 
         val nod = g == GestureDetector.Gesture.NOD
         val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
+        val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+        if (!wearing && !practice) { AppState.detail("$name ignored – buds not in your ears"); return }
         if (practice) {
             if (state == CallState.RINGING) {
                 AppState.log("Practice: $name – would ${if (nod) "answer" else "decline"} ✓")
@@ -239,11 +241,14 @@ class GestureService : Service(), BudsLink.Listener {
             return
         }
         if (settings.testMode) {
+            val playing = CallNotificationListener.instance?.isPlaying() == true
             val would = when (state) {
                 CallState.RINGING -> if (nod) "answer" else "decline"
-                CallState.IN_CALL -> "nothing (in a call)"
-                CallState.IDLE -> if (nod) "play" else "pause"
+                CallState.IN_CALL -> null
+                CallState.IDLE -> when { nod && !playing -> "play"; !nod && playing -> "pause"; else -> null }
             }
+            // Only beep when the gesture would really do something, so stray movements stay quiet
+            if (would == null) { AppState.detail("$name detected – nothing to do (test mode)"); return }
             AppState.log("$name detected – would $would (test mode)")
             beep(ToneGenerator.TONE_PROP_ACK, 150, AudioManager.STREAM_MUSIC)
             return

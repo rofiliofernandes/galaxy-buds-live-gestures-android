@@ -156,7 +156,7 @@ class PageActivity : Activity() {
     private fun gestures() {
         val root = ui.screen("Head gestures", back = true)
         root.addView(ui.card(
-            ui.switchRow("Test mode", "Only list detected gestures – nothing is answered, paused or locked", get = { settings.testMode }) { settings.testMode = it },
+            ui.switchRow("Test mode", "Beep and log what a gesture would do – nothing is answered, paused or locked", get = { settings.testMode }) { settings.testMode = it },
         ))
         root.addView(ui.sectionLabel("Gestures"))
         root.addView(ui.card(
