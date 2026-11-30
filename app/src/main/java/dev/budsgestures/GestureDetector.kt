@@ -23,7 +23,7 @@ import kotlin.math.sqrt
 class GestureDetector(
     nodThreshold: Double = 0.18,     // ~10°
     shakeThreshold: Double = 0.35,   // ~20°
-    private val tiltThreshold: Double = 0.30,   // ~17° deliberate tilt (casual listening tilt is smaller)
+    private val tiltThreshold: Double = 0.20,   // ~11° – real calls showed people tilt less than when practising
     private var hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
     private val maxTilt: Double = 0.96,         // ~55°: beyond this it's rolling over (e.g. in bed), not a head tilt
     private val window: Double = 2.0,
@@ -168,6 +168,10 @@ class GestureDetector(
     fun setThresholds(nodT: Double, shakeT: Double) { nod.t = nodT; shake.t = shakeT }
 
     /** How many seconds the tilt must be held to hang up (1–3). */
+    /** Same minimum tilt speed whatever the threshold: a smaller tilt must get there sooner,
+     *  so slowly sagging into a lean still doesn't count. */
+    private val startWindow = START_WINDOW * tiltThreshold / 0.30
+
     fun setHangUpSeconds(s: Int) { hangUpSeconds = s.coerceIn(1, 3) }
 
     /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
@@ -297,7 +301,7 @@ class GestureDetector(
         if (tiltSince.isNaN()) {
             // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
             // you've been in for a while).
-            if (tiltAngle > tiltThreshold && t - lastUntilted <= START_WINDOW) { tiltSince = t; ticks = 0 }
+            if (tiltAngle > tiltThreshold && t - lastUntilted <= startWindow) { tiltSince = t; ticks = 0 }
             return null
         }
 

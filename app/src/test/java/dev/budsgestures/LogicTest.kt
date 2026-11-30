@@ -474,4 +474,11 @@ class LogicTest {
         }
         assertEquals(listOf(TICK, HANGUP), out)
     }
+
+    @Test fun smallTiltAsInRealCallHangsUp() =
+        // the user's 21:48 call: tilts of ~15° (0.25–0.29) never reached the old 0.30 threshold
+        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.27) }))
+
+    @Test fun headResting7DegreesDoesNotHangUp() =
+        assertEquals(emptyList<Any>(), runJittery(12.0, C, tilt = { hold(it, 2.0, 11.0, 0.12) }))
 }
