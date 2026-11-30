@@ -136,6 +136,21 @@ class LogicTest {
     @Test fun straighteningUpEarlyCancels() = assertEquals(listOf(TICK, TICK, CANCEL),
         run(10.0, C, tilt = { hold(it, 3.0, 5.6, 0.5) }))
 
+    @Test fun rollingOntoLeftSideInBedDoesNothing() = assertEquals(emptyList<Any>(),
+        run(12.0, C, tilt = { hold(it, 3.0, 9.0, 1.57) }))   // ~90° roll, held
+
+    @Test fun rollingOverMidTiltCancels() = assertEquals(listOf(TICK, CANCEL),
+        run(12.0, C, tilt = { t -> if (t < 4.5) hold(t, 3.0, 9.0, 0.5) else ramp(t, 4.5, 0.4, 0.5, 1.57) }))
+
+    @Test fun rollingOntoLeftSideInBedDoesNotHangUp() = assertEquals(emptyList<Any>(),
+        run(12.0, C, tilt = { hold(it, 3.0, 11.0, 1.5) }))          // ~86°, held
+
+    @Test fun slowRollOntoSideDoesNotHangUp() {
+        // passes through the tilt range for ~1 s on the way over
+        val g = run(12.0, C, tilt = { t -> ramp(t, 3.0, 1.6, 0.0, 1.5) })
+        assertTrue("no hang-up while rolling over: $g", HANGUP !in g)
+    }
+
     @Test fun tiltRightDoesNothing() = assertEquals(emptyList<Any>(),
         run(10.0, C, tilt = { hold(it, 3.0, 7.0, -0.5) }))
 

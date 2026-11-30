@@ -25,6 +25,7 @@ class GestureDetector(
     shakeThreshold: Double = 0.35,   // ~20°
     private val tiltThreshold: Double = 0.30,   // ~17° deliberate tilt (casual listening tilt is smaller)
     private val hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
+    private val maxTilt: Double = 0.96,         // ~55°: beyond this it's rolling over (e.g. in bed), not a head tilt
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
@@ -118,6 +119,22 @@ class GestureDetector(
 
     private fun inCall(t: Double): Gesture? {
         if (tiltAngle < tiltThreshold * 0.4) lastUntilted = t
+
+        // Rolling onto your side turns the head ~90° – far more than a tilt toward the shoulder.
+        if (tiltAngle > maxTilt) {
+            val hadTicks = ticks > 0
+            tiltSince = Double.NaN; ticks = 0
+            lastUntilted = Double.NEGATIVE_INFINITY   // must come back to upright before it can start again
+            return if (hadTicks) Gesture.TILT_CANCEL else null
+        }
+
+        // Rolling onto your side turns the head ~90°; a real head tilt stops around 30–45°.
+        if (tiltAngle > maxTilt) {
+            val hadTicks = ticks > 0
+            tiltSince = Double.NaN; ticks = 0
+            lastUntilted = Double.NEGATIVE_INFINITY   // must come back upright before it can start again
+            return if (hadTicks) Gesture.TILT_CANCEL else null
+        }
 
         if (tiltSince.isNaN()) {
             // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
