@@ -170,8 +170,15 @@ class PageActivity : Activity() {
                 }
             }) { startActivity(Intent(this, CalibrateActivity::class.java)) },
             ui.actionRow("Reset calibration", staticSub = "Go back to the built-in settings for these buds") {
-                settings.setHeadAxes(AppState.deviceName, null); GestureService.instance?.applySettings()
-                ui.toast("Calibration reset"); ui.refresh()
+                val name = AppState.deviceName
+                if (settings.headAxes(name) == null) { ui.toast("These buds aren't calibrated"); return@actionRow }
+                ui.confirm("Reset calibration?",
+                    "Head gestures for ${name.ifEmpty { "these buds" }} will go back to the built-in settings. " +
+                        "You can calibrate again any time.", "Reset") {
+                    settings.setHeadAxes(name, null); GestureService.instance?.applySettings()
+                    AppState.log("Head calibration reset for $name")
+                    ui.toast("Calibration reset")
+                }
             },
         ))
         root.addView(ui.sectionLabel("Gestures"))
