@@ -166,27 +166,15 @@ class PageActivity : Activity() {
             ui.switchRow("Music", "Nod twice to play · shake twice to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
         ))
         root.addView(ui.sectionLabel("Practice"))
-        val practiceStatus = ui.text("", 14f, Ui.C.SUB)
-        ui.bind {
-            practiceStatus.text = when {
-                !connected -> "Connect your buds to practise."
-                AppState.practising && AppState.practiceState == CallState.RINGING ->
-                    "Pretend call ringing… nod once to answer or shake once to decline."
-                AppState.practising -> "Pretend call in progress… tilt your head left and hold – listen for the beeps."
-                else -> "Try the call gestures without a real call. Nothing is answered or hung up."
-            }
-        }
         root.addView(ui.card(
-            ui.padded(practiceStatus),
-            ui.actionRow("Practise: call ringing", staticSub = "20 seconds – nod or shake") {
-                val svc = GestureService.instance
-                if (svc == null || !Buds.connected) ui.toast("Connect your buds first") else svc.startPractice(CallState.RINGING)
+            ui.actionRow("Practice call", staticSub = "Your phone rings – nod to answer, shake to decline, then tilt left & hold to hang up") {
+                PracticeCallActivity.start(this, inCall = false)
             },
-            ui.actionRow("Practise: in a call", staticSub = "30 seconds – tilt left & hold to hang up") {
-                val svc = GestureService.instance
-                if (svc == null || !Buds.connected) ui.toast("Connect your buds first") else svc.startPractice(CallState.IN_CALL)
+            ui.actionRow("Practise hanging up", staticSub = "Starts already in a call – tilt left & hold for 3 s") {
+                PracticeCallActivity.start(this, inCall = true)
             },
         ))
+        root.addView(ui.note("Pretend calls only – nothing real is answered or hung up."))
 
         root.addView(ui.sectionLabel("Sensitivity"))
         root.addView(ui.card(ui.segmented("How big a nod or shake must be", null, listOf("Less", "Normal", "More"),

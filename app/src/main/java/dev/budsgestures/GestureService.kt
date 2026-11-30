@@ -122,14 +122,19 @@ class GestureService : Service(), BudsLink.Listener {
         main.postDelayed(stopIfStillDisconnected, 20_000)
     }
 
-    /** Pretend a call is ringing (20 s) or in progress (30 s) so the gestures can be tried safely. */
-    fun startPractice(state: CallState) {
+    enum class PracticeEvent { ANSWERED, DECLINED, TICK, CANCELLED, HUNG_UP }
+
+    /** Set by the practice call screen to follow what the gestures did. */
+    var practiceListener: ((PracticeEvent, Int) -> Unit)? = null
+
+    /** Pretend a call is ringing or in progress so the gestures can be tried safely. */
+    fun startPractice(state: CallState, seconds: Int = 120) {
         AppState.practiceState = state
-        AppState.practiceUntil = SystemClock.elapsedRealtime() + if (state == CallState.RINGING) 20_000 else 30_000
+        AppState.practiceUntil = SystemClock.elapsedRealtime() + seconds * 1000L
         AppState.log(if (state == CallState.RINGING) "Practice: call ringing – nod once to answer or shake once to decline"
                      else "Practice: in a call – tilt your head left and hold for 3 s")
         main.removeCallbacks(practiceTimeout)
-        main.postDelayed(practiceTimeout, AppState.practiceUntil - SystemClock.elapsedRealtime())
+        main.postDelayed(practiceTimeout, seconds * 1000L)
         AppState.changed()
     }
 
@@ -137,11 +142,13 @@ class GestureService : Service(), BudsLink.Listener {
         if (AppState.practiceState != null) { AppState.log("Practice ended"); endPractice() }
     }
 
-    private fun endPractice() {
+    fun endPractice() {
         AppState.practiceState = null
         main.removeCallbacks(practiceTimeout)
         AppState.changed()
     }
+
+    private fun practiceEvent(e: PracticeEvent, n: Int = 0) { practiceListener?.invoke(e, n) }
 
     fun applySettings() {
         val (n, s) = settings.thresholds()
@@ -205,21 +212,26 @@ class GestureService : Service(), BudsLink.Listener {
         // In a call: tilt head left and hold -> beep every second -> hang up after 3 s
         when (g) {
             GestureDetector.Gesture.TILT_TICK -> {
-                if (!settings.tiltHangUp) return
+                if (!settings.tiltHangUp && !practice) return
                 val secs = detector.tiltSeconds
                 if (secs == 1) AppState.log("Head tilted left – keep holding to hang up")
                 AppState.detail("Tilt held $secs s")
                 beep(ToneGenerator.TONE_PROP_BEEP, 150, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
+                if (practice) practiceEvent(PracticeEvent.TICK, secs)
                 return
             }
             GestureDetector.Gesture.TILT_CANCEL -> {
-                if (settings.tiltHangUp) AppState.log("Tilt released early – call continues")
+                if (settings.tiltHangUp || practice) AppState.log("Tilt released early – call continues")
+                if (practice) practiceEvent(PracticeEvent.CANCELLED)
                 return
             }
             GestureDetector.Gesture.TILT_HANGUP -> {
-                if (!settings.tiltHangUp) return
+                if (!settings.tiltHangUp && !practice) return
                 beep(ToneGenerator.TONE_PROP_BEEP2, 250, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
-                if (practice) { AppState.log("Practice: tilt held 3 s – would hang up ✓"); endPractice(); return }
+                if (practice) {
+                    AppState.log("Practice: tilt held 3 s – would hang up ✓"); endPractice()
+                    practiceEvent(PracticeEvent.HUNG_UP); return
+                }
                 if (settings.testMode) { AppState.log("Tilt held 3 s – would hang up (test mode)"); return }
                 val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
                 AppState.log("Tilt held 3 s → $r"); updateNotification(r)
@@ -237,6 +249,7 @@ class GestureService : Service(), BudsLink.Listener {
                 AppState.log("Practice: $name – would ${if (nod) "answer" else "decline"} ✓")
                 beep(ToneGenerator.TONE_PROP_ACK, 150, AudioManager.STREAM_MUSIC)
                 endPractice()
+                practiceEvent(if (nod) PracticeEvent.ANSWERED else PracticeEvent.DECLINED)
             } else AppState.log("Practice: $name ignored (head gestures are off during a call – tilt left & hold instead)")
             return
         }
