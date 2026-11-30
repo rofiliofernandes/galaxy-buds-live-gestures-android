@@ -440,8 +440,15 @@ class GestureService : Service(), BudsLink.Listener {
             HoldAction.NONE -> "nothing"
             HoldAction.VOLUME_UP, HoldAction.VOLUME_DOWN -> {
                 val dir = if (action == HoldAction.VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-                repeat(2) { am.adjustStreamVolume(stream, dir, if (it == 1) AudioManager.FLAG_SHOW_UI else 0) }
-                action.label
+                // In a WhatsApp / app call the phone is in "communication" mode even though our
+                // own call state may lag behind, so check the audio mode too.
+                val inCall = state != CallState.IDLE || am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_IN_CALL
+                val s = if (inCall) AudioManager.STREAM_VOICE_CALL else stream
+                val before = am.getStreamVolume(s)
+                repeat(2) { am.adjustStreamVolume(s, dir, if (it == 1) AudioManager.FLAG_SHOW_UI else 0) }
+                // Some phones keep Bluetooth call volume separately – fall back to "whatever is playing"
+                if (am.getStreamVolume(s) == before) repeat(2) { am.adjustVolume(dir, if (it == 1) AudioManager.FLAG_SHOW_UI else 0) }
+                "${action.label} (${if (inCall) "call" else "media"} volume ${before} → ${am.getStreamVolume(s)} of ${am.getStreamMaxVolume(s)})"
             }
             HoldAction.PLAY_PAUSE -> {
                 val l = CallNotificationListener.instance ?: return "notification access off"
