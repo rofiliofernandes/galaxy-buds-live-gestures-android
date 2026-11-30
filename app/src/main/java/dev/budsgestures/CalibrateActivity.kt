@@ -46,6 +46,9 @@ class CalibrateActivity : Activity() {
     private var base: DoubleArray? = null
     private val recorded = mutableMapOf<Int, List<DoubleArray>>()
     private var running = false
+    private var done = false          // finished successfully
+    private var sawDrift = false
+    private lateinit var again: TextView
     private var currentStep = -1
     private val raw = StringBuilder()        // every sample, for troubleshooting
     private var rawStart = 0L
@@ -70,7 +73,9 @@ class CalibrateActivity : Activity() {
         root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = ui.dp(12); rightMargin = ui.dp(12); topMargin = ui.dp(12)
         })
-        button = ui.bigButton(label = { if (running) "Cancel" else "Start" }) { if (running) cancel() else start() }
+        button = ui.bigButton(label = { when { running -> "Cancel"; done -> "Done"; else -> "Start" } }) {
+            when { running -> cancel(); done -> finish(); else -> start() }
+        }
         root.addView(button.apply {
             (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(20); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
         })
@@ -84,6 +89,11 @@ class CalibrateActivity : Activity() {
             visibility = View.GONE
             (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(12); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
         }
+        again = ui.bigButton(label = { "Calibrate again" }, primary = { false }) { start() }.apply {
+            visibility = View.GONE
+            (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(12); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
+        }
+        root.addView(again)
         root.addView(share)
         root.addView(ui.note("Sit or stand upright with both buds in. Each step starts with a beep and lasts a few seconds. " +
             "Make the movements clear but natural – like answering yes or no to someone."))
@@ -110,6 +120,8 @@ class CalibrateActivity : Activity() {
         if (svc == null || !Buds.connected) { ui.toast("Connect your buds first"); return }
         recorded.clear()
         share.visibility = View.GONE
+        again.visibility = View.GONE
+        done = false; sawDrift = false
         running = true; ui.refresh()
         synchronized(raw) { raw.setLength(0); raw.append("ms,step,w,x,y,z\n") }
         rawStart = android.os.SystemClock.elapsedRealtime()
@@ -141,16 +153,15 @@ class CalibrateActivity : Activity() {
         currentStep = i
         title.text = st.title; body.text = st.text
         beep(if (i % 2 == 0) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK)
-        val moving = i % 2 == 1
-        if (moving) {
-            base = latest
-            recording = mutableListOf()
-        }
+        // Record every step: the moving ones for the axes, the still ones to check you were still
+        base = latest
+        recording = mutableListOf()
         val total = (st.seconds * 1000).toLong()
         val startMs = System.currentTimeMillis()
         val tick = object : Runnable {
             override fun run() {
                 if (!running) return
+                if (GestureService.instance?.sensorDrifting == true) sawDrift = true
                 val p = ((System.currentTimeMillis() - startMs) * 1000 / total).toInt()
                 progress.progress = p.coerceAtMost(1000)
                 if (p < 1000) main.postDelayed(this, 50)
@@ -158,7 +169,7 @@ class CalibrateActivity : Activity() {
         }
         main.post(tick)
         main.postDelayed({
-            if (moving) recording?.let { r -> recorded[i] = synchronized(r) { r.toList() } }
+            recording?.let { r -> recorded[i] = synchronized(r) { r.toList() } }
             recording = null
             runStep(i + 1)
         }, total)
@@ -173,6 +184,18 @@ class CalibrateActivity : Activity() {
         fun biggest(k: Int) = recorded[k].orEmpty().maxOfOrNull { kotlin.math.sqrt(it[0] * it[0] + it[1] * it[1] + it[2] * it[2]) } ?: 0.0
         AppState.detail("Calibration movement: turn %.2f rad (%d samples), nod %.2f (%d), tilt %.2f (%d)".format(
             biggest(1), recorded[1]?.size ?: 0, biggest(3), recorded[3]?.size ?: 0, biggest(5), recorded[5]?.size ?: 0))
+        val stillMoved = listOf(0, 2, 4).maxOf { biggest(it) }
+        AppState.detail("Calibration: biggest movement while keeping still %.2f rad".format(stillMoved))
+        if (sawDrift || stillMoved > 0.35) {
+            beep(ToneGenerator.TONE_PROP_NACK)
+            title.text = "Couldn't calibrate"
+            body.text = if (sawDrift || stillMoved > 1.0)
+                "The buds' motion sensor is spinning on its own, so the measurements are wrong.\n\n" +
+                    "Put both buds in the case, close the lid for 10 seconds, put them back in, keep still for a few seconds, then try again."
+            else "You moved during a \"Look straight ahead\" step. Keep your head still while those are shown, then try again."
+            AppState.log("Head calibration not saved – " + if (sawDrift || stillMoved > 1.0) "the buds' sensor was drifting" else "moved during a still step")
+            return
+        }
         val axes = GestureDetector.calibrate(recorded[1].orEmpty(), recorded[3].orEmpty(), recorded[5].orEmpty())
         axes?.let { (t, n, l) ->
             fun f(v: DoubleArray) = v.joinToString(", ") { "%.2f".format(it) }
@@ -188,7 +211,9 @@ class CalibrateActivity : Activity() {
         Settings(this).setHeadAxes(AppState.deviceName, axes)
         GestureService.instance?.applySettings()
         beep(ToneGenerator.TONE_PROP_ACK)
-        title.text = "Done ✓"
+        done = true; ui.refresh()
+        again.visibility = View.VISIBLE
+        title.text = "All set ✓"
         body.text = "Head gestures are now tuned to ${AppState.deviceName.ifEmpty { "these buds" }}.\nTry them in Practice call."
         AppState.log("Head gestures calibrated for ${AppState.deviceName}")
     }
