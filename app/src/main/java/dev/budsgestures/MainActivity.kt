@@ -114,12 +114,34 @@ class MainActivity : Activity() {
         val title = ui.text("", 20f, Ui.C.TEXT, bold = true)
         val sub = ui.text("", 14f, Ui.C.SUB).apply { setPadding(0, ui.dp(4), 0, 0) }
 
-        val left = batteryPill(); val right = batteryPill(); val case = batteryPill()
+        // Earbuds row, like Galaxy Buds Client's home card: info – left bud – right bud – info, case below
+        val budL = BudView(this, mirrored = false); val budR = BudView(this, mirrored = true)
+        fun info(alignRight: Boolean) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (alignRight) Gravity.END else Gravity.START
+        }
+        val infoL = info(true); val infoR = info(false)
+        val pctL = ui.text("", 22f, Ui.C.TEXT, bold = true); val detL = ui.text("", 12f, Ui.C.SUB).apply { gravity = Gravity.END }
+        val pctR = ui.text("", 22f, Ui.C.TEXT, bold = true); val detR = ui.text("", 12f, Ui.C.SUB)
+        infoL.addView(pctL); infoL.addView(detL); infoR.addView(pctR); infoR.addView(detR)
+        val budsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, ui.dp(18), 0, 0)
+            addView(infoL, ui.weighted())
+            addView(budL, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = ui.dp(12) })
+            addView(budR, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = ui.dp(14); rightMargin = ui.dp(12) })
+            addView(infoR, ui.weighted())
+        }
+        val caseLabel = ui.text("Case", 12f, Ui.C.SUB).apply { gravity = Gravity.CENTER }
+        val caseValue = ui.text("", 15f, Ui.C.TEXT, bold = true).apply { gravity = Gravity.CENTER }
+        val caseBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, ui.dp(8), 0, 0)
+            addView(caseLabel); addView(caseValue)
+        }
         val batteries = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(16), 0, 0)
-            // equal-height pills (L/R have an extra voltage line)
-            fun eq() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            addView(left, eq()); addView(ui.gap()); addView(right, eq()); addView(ui.gap()); addView(case, eq())
+            orientation = LinearLayout.VERTICAL
+            addView(budsRow); addView(caseBox)
         }
         val chips = ui.text("", 13f, Ui.C.SUB).apply { setPadding(0, ui.dp(14), 0, 0) }
         val start = ui.bigButton(label = { if (AppState.serviceRunning) "Stop" else "Start" }, primary = { !AppState.serviceRunning }) {
@@ -142,15 +164,20 @@ class MainActivity : Activity() {
 
             batteries.visibility = if (connected && Buds.batteryL >= 0) View.VISIBLE else View.GONE
             val d = Buds.details
-            left.text = "L  ${Buds.batteryL}%\n${Buds.placementL.label}" +
-                (d?.let { "\n%.2f V · %.1f °C".format(it.voltL, it.tempL) } ?: "")
-            right.text = "R  ${Buds.batteryR}%\n${Buds.placementR.label}" +
-                (d?.let { "\n%.2f V · %.1f °C".format(it.voltR, it.tempR) } ?: "")
+            pctL.text = "${Buds.batteryL}%"; pctR.text = "${Buds.batteryR}%"
+            fun details(v: Double?, t: Double?, place: BudsProtocol.Placement) = buildString {
+                if (v != null && t != null) append("%.2f V\n%.1f °C\n".format(v, t))
+                append(place.label)
+            }
+            detL.text = details(d?.voltL, d?.tempL, Buds.placementL)
+            detR.text = details(d?.voltR, d?.tempR, Buds.placementR)
+            budL.active = Buds.placementL != BudsProtocol.Placement.DISCONNECTED
+            budR.active = Buds.placementR != BudsProtocol.Placement.DISCONNECTED
             val c = Buds.caseBattery
-            case.text = when {
-                Buds.caseAvailableNow && c != null -> "Case  $c%\nNow"
-                c != null -> "Case  $c%\n${ago(Buds.caseUpdatedAt)}"
-                else -> "Case  –\nOpen the lid"
+            caseValue.text = when {
+                Buds.caseAvailableNow && c != null -> "$c%"
+                c != null -> "$c%  ·  ${ago(Buds.caseUpdatedAt).lowercase()}"
+                else -> "– (open the lid)"
             }
 
             chips.text = buildList {
@@ -172,9 +199,6 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun batteryPill() = ui.text("", 13f, Ui.C.TEXT, bold = true).apply {
-        gravity = Gravity.CENTER; setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10)); background = ui.rounded(Ui.C.PILL, 16)
-    }
 
     private fun ago(t: Long): String {
         val m = (System.currentTimeMillis() - t) / 60000
