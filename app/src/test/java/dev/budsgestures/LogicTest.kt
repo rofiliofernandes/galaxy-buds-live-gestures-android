@@ -400,4 +400,40 @@ class LogicTest {
             }
         }
     }
+
+    // ------------------------------------------------------------ jittery samples (as the real buds send)
+
+    /** Like [run], but every other sample is ~1° off (the buds alternate between two readings). */
+    private fun runJittery(dur: Double, mode: GestureDetector.Mode,
+                           turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }
+    ): List<GestureDetector.Gesture> {
+        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < dur) {
+            val t = i / 50.0
+            val j = if (i % 2 == 0) 0.009 else -0.009
+            val q = pose(turn(t) + j, nod(t) - j, tilt(t) + j)
+            det.feed(t, q[1], q[2], q[3], q[0], mode)?.let { out += it }
+            i++
+        }
+        return out
+    }
+
+    @Test fun jitteryStillDoesNothing() { for (m in listOf(D, S, C)) assertEquals(emptyList<Any>(), runJittery(12.0, m)) }
+
+    @Test fun jitteryNodAfterSlowPostureChange() =
+        // head slowly drifts ~25° to one side over 6 s (posture), then a normal nod
+        assertEquals(listOf(NOD), runJittery(12.0, S, turn = { t -> ramp(t, 1.0, 6.0, 0.0, 0.45) }, nod = dip(8.0, 1, 0.35, 0.5)))
+
+    @Test fun jitteryShakeAfterSlowTilt() =
+        assertEquals(listOf(SHAKE), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 6.0, 0.0, 0.3) }, turn = osc(8.0, 1, 0.6, 0.7)))
+
+    @Test fun jitteryTiltHangUp() = assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
+
+    @Test fun nodAfterSlowlyLookingDown() =
+        assertEquals(listOf(NOD), runJittery(12.0, S, nod = { t -> ramp(t, 1.0, 5.0, 0.0, 0.3) + dip(8.0, 1, 0.35, 0.5)(t) }))
+
+    @Test fun nodWhileHeadRestsTilted() =
+        // head leaning a little to one side (resting on a hand), then a nod
+        assertEquals(listOf(NOD), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 2.0, 0.0, 0.35) }, nod = dip(8.0, 1, 0.35, 0.5)))
 }

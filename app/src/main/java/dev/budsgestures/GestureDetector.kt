@@ -33,6 +33,7 @@ class GestureDetector(
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
+        const val SPEED_SPAN = 0.15      // seconds
         const val DRIFT_WINDOW = 4.0     // seconds
         const val DRIFT_START = 4.0      // rad net rotation in the window (~230°) = drifting
         const val DRIFT_STOP = 2.0
@@ -147,6 +148,8 @@ class GestureDetector(
     private var slowBase: DoubleArray? = null   // follows slowly (so a held tilt stays measurable)
     private var prevQ: DoubleArray? = null
     private var speed = 0.0
+    private val history = ArrayDeque<Pair<Double, DoubleArray>>()
+    private var tiltNow = 0.0     // tilt relative to the quick resting pose (like nod / turn)
 
     private var tiltSince = Double.NaN
     private var lastUntilted = Double.NEGATIVE_INFINITY
@@ -203,7 +206,7 @@ class GestureDetector(
         checkDrift(t, q)
         if (drifting) {
             // Start afresh once it settles: nothing measured during the drift counts
-            fastBase = q; slowBase = q; prevQ = q; speed = 0.0
+            fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
             tiltSince = Double.NaN; ticks = 0; lastUntilted = Double.NEGATIVE_INFINITY
@@ -213,16 +216,25 @@ class GestureDetector(
 
         if (fastBase == null) { fastBase = q; slowBase = q; prevQ = q; return null }
 
-        // Angular speed (rad/s), smoothed
-        if (dt > 0) {
-            val inst = angle(rel(prevQ!!, q)) / dt
-            speed += (inst - speed) * min(1.0, dt / 0.15)
-        }
+        // Angular speed (rad/s). The buds' samples jitter by ~1° from one to the next (they seem
+        // to alternate between two slightly different readings), which at 50 samples/s looks
+        // like 0.7 rad/s of "movement" even when perfectly still. So measure the speed over
+        // the last ~150 ms instead of between neighbouring samples: jitter cancels out there.
+        history.addLast(t to q)
+        while (history.size > 2 && t - history.first().first > SPEED_SPAN) history.removeFirst()
+        val (t0, q0) = history.first()
+        speed = if (t - t0 > 0.05) angle(rel(q0, q)) / (t - t0) else speed
         prevQ = q
 
         if (speed < 0.35) {
             fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
             slowBase = toward(slowBase!!, q, min(1.0, dt / 8.0))
+        } else {
+            // Keep following slowly even while moving, so a slow drift or a change of posture
+            // can never freeze the resting pose for good. Gestures last well under a second,
+            // so this hardly changes them.
+            fastBase = toward(fastBase!!, q, min(1.0, dt / 4.0))
+            slowBase = toward(slowBase!!, q, min(1.0, dt / 20.0))
         }
 
         updateAxes(slowBase!!)
@@ -230,6 +242,7 @@ class GestureDetector(
         nod.update(t, dot(r, nodAxis), window)
         shake.update(t, dot(r, upAxis), window)
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
+        tiltNow = dot(r, tiltAxis)
 
         // A drift that's building up but not confirmed yet: don't trust anything either
         if (driftAmount > DRIFT_STOP) blockedUntil = maxOf(blockedUntil, t + 0.5)
@@ -239,8 +252,10 @@ class GestureDetector(
             Mode.IN_CALL -> inCall(t)
             Mode.SINGLE, Mode.DOUBLE -> {
                 val single = mode == Mode.SINGLE
-                // A tilt must never count as a nod: skip while the head is clearly tilted.
-                val tilted = abs(tiltAngle) > tiltThreshold * 0.8
+                // A tilt must never count as a nod: skip while the head is *being* tilted (more
+                // tilt than nod right now). A tilted posture you've been in for a while doesn't
+                // block nods any more – that was stopping most nods.
+                val tilted = abs(tiltNow) > tiltThreshold * 0.8 && abs(tiltNow) > abs(nod.dev)
                 // Music needs two clear, quick gestures: two nods that each go down and come
                 // straight back, or a shake that swings left-right-left (or right-left-right).
                 // Slow posture changes, chewing or looking around don't add up to that.
