@@ -129,7 +129,9 @@ class PageActivity : Activity() {
             ui.actionRow("Left earbud", sub = { Buds.touchLabel(Buds.touchL) }) { ui.pick("Left touch & hold", labels, current(true)) { setSide(true, it) } },
             ui.actionRow("Right earbud", sub = { Buds.touchLabel(Buds.touchR) }) { ui.pick("Right touch & hold", labels, current(false)) { setSide(false, it) } },
         ))
-        root.addView(ui.note("\"Other\" lets this app decide what a hold does (below) – also needed for declining WhatsApp calls."))
+        root.addView(ui.note("For volume, choose \"Volume\": the buds keep changing it for as long as you hold " +
+            "(left down, right up), also in calls. \"Other\" lets this app decide what a hold does (below) – the buds " +
+            "only send one signal per hold then, so it's better for lock, assistant or declining WhatsApp calls."))
 
         root.addView(ui.sectionLabel("This app's hold actions (\"Other\")"))
         val actions = HoldAction.entries
