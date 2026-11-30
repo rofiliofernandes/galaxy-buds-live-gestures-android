@@ -142,6 +142,7 @@ class GestureDetector(
     private val shake = Axis(shakeThreshold)
     private var lastT = Double.NaN
     private var blockedUntil = 0.0
+    private var driftBlockedUntil = 0.0
 
     // Quaternions as (w, x, y, z)
     private var fastBase: DoubleArray? = null   // follows posture quickly when still (for nods/shakes)
@@ -210,7 +211,7 @@ class GestureDetector(
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
             tiltSince = Double.NaN; ticks = 0; lastUntilted = Double.NEGATIVE_INFINITY
-            blockedUntil = t + 1.0
+            driftBlockedUntil = t + 1.0
             return null
         }
 
@@ -249,8 +250,12 @@ class GestureDetector(
         tiltNow = dot(r, tiltAxis)
 
         // A drift that's building up but not confirmed yet: don't trust anything either
-        if (driftAmount > DRIFT_STOP) blockedUntil = maxOf(blockedUntil, t + 0.5)
-        if (t < blockedUntil) return null
+        if (driftAmount > DRIFT_STOP) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
+        if (t < driftBlockedUntil) return null
+        // The pause after a nod or shake stops its own bounce-back counting as another one.
+        // It doesn't apply to tilting in a call, so you can tilt to hang up straight after
+        // nodding to answer.
+        if (t < blockedUntil && mode != Mode.IN_CALL) return null
 
         return when (mode) {
             Mode.IN_CALL -> inCall(t)

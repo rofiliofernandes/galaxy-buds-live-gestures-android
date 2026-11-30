@@ -449,4 +449,18 @@ class LogicTest {
     @Test fun slowTiltIntoPositionStillCounts() =
         // tilting slowly (over ~1.5 s) instead of a quick move
         assertEquals(listOf(TICK, TICK, HANGUP), runJittery(12.0, C, tilt = { t -> if (t < 8.0) ramp(t, 3.0, 1.5, 0.0, 0.4) else 0.0 }))
+
+    @Test fun answerByNodThenTiltRightAwayHangsUp() {
+        // nod to answer at 3 s; the call starts 0.4 s later; tilt straight away
+        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < 12.0) {
+            val t = i / 50.0
+            val mode = if (t < 3.9) S else C
+            val q = pose(0.0, dip(3.0, 1, 0.35, 0.5)(t), hold(t, 3.9, 8.5, 0.45))
+            det.feed(t, q[1], q[2], q[3], q[0], mode)?.let { out += it }
+            i++
+        }
+        assertEquals(listOf(NOD, TICK, TICK, HANGUP), out)
+    }
 }
