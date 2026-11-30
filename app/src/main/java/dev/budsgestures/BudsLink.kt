@@ -235,13 +235,21 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_ATTACH))
     }
 
+    private var lastTouchMs = 0L
+
     private fun handle(m: BudsProtocol.Message) {
         val first = !received.containsKey(m.id)
         received[m.id] = (received[m.id] ?: 0) + 1
         if (first) AppState.detail("Received ${msgName(m.id)} (${m.payload.size} bytes)")
         // Touches on the buds (taps, double taps, holds) – not decoded yet; logged so they can be
-        if (m.id == 45 || m.id == 84 || m.id == 85)
-            AppState.detail("Touch event ${msgName(m.id)}: " + m.payload.joinToString(" ") { "%02x".format(it.toInt() and 0xFF) })
+        if (m.id == 45 || m.id == 84 || m.id == 85) {
+            // Shown in the main log with millisecond gaps, so a tap test reveals which signals
+            // a single tap, a double tap and a hold produce (they aren't documented anywhere).
+            val now = SystemClock.elapsedRealtime()
+            val gap = if (lastTouchMs == 0L || now - lastTouchMs > 5000) "first" else "+${now - lastTouchMs} ms"
+            lastTouchMs = now
+            AppState.log("Touch signal ${m.id} ($gap): " + m.payload.joinToString(" ") { "%02x".format(it.toInt() and 0xFF) })
+        }
         when (m.id) {
             BudsProtocol.SPATIAL_AUDIO_DATA -> {
                 if (m.payload.isEmpty()) return
