@@ -144,8 +144,8 @@ class PageActivity : Activity() {
             },
             ui.switchRow("Hold to decline app calls", "Decline a ringing WhatsApp / app call", get = { settings.holdDeclines }) { settings.holdDeclines = it },
         ))
-        root.addView(ui.note("\"Lock phone\" needs the Accessibility permission. Don't hold both earbuds at once: " +
-            "holding both for about 3 s is Samsung's built-in gesture for pairing mode."))
+        root.addView(ui.note("\"Open assistant\" needs \"Display over other apps\" (the connect pop-up permission). " +
+            "Don't hold both earbuds at once: holding both for about 3 s is Samsung's built-in gesture for pairing mode."))
 
         root.addView(ui.sectionLabel("Calls from apps"))
         root.addView(ui.card(

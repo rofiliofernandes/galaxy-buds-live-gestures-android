@@ -454,12 +454,10 @@ class GestureService : Service(), BudsLink.Listener {
                 val l = CallNotificationListener.instance ?: return "notification access off"
                 if (l.isPlaying()) l.pause() else l.play()
             }
-            HoldAction.LOCK -> {
-                if (LockService.instance?.lockScreen() == true) "phone locked"
-                else "couldn't lock – turn on the Accessibility permission"
-            }
             HoldAction.ASSISTANT -> {
-                val ctx: Context = LockService.instance ?: this
+                // Opening an app from the background is allowed because the app may draw over
+                // other apps (the connect pop-up permission)
+                val ctx: Context = this
                 try {
                     ctx.startActivity(Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     "assistant opened"

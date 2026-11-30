@@ -230,7 +230,6 @@ enum class HoldAction(val label: String) {
     VOLUME_UP("Volume up"),
     PLAY_PAUSE("Play / pause"),
     ASSISTANT("Assistant"),
-    LOCK("Lock phone"),
     NONE("Nothing");
 
     companion object {

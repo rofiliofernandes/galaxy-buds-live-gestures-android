@@ -228,9 +228,6 @@ class MainActivity : Activity() {
         val notif = ui.actionRow("Allow notification access", staticSub = "Needed to answer, decline and hang up calls, and control music") {
             startActivity(Intent(SysSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        val access = ui.actionRow("Allow Accessibility (optional)", staticSub = "Only to lock the phone and open the assistant") {
-            startActivity(Intent(SysSettings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
         val battery = ui.actionRow("Allow running in the background", staticSub = "So the app can start by itself when your buds connect") {
             @android.annotation.SuppressLint("BatteryLife")
             val i = Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))
@@ -242,18 +239,17 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(ui.sectionLabel("Finish setup"))
-            addView(ui.card(perm, notif, battery, overlay, access))
+            addView(ui.card(perm, notif, battery, overlay))
         }
         ui.bind {
-            val p = hasPermissions(); val n = CallNotificationListener.isEnabled(this); val a = LockService.isEnabled(this)
+            val p = hasPermissions(); val n = CallNotificationListener.isEnabled(this); 
             val b = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(packageName)
             perm.visibility = if (p) View.GONE else View.VISIBLE
             notif.visibility = if (n) View.GONE else View.VISIBLE
             battery.visibility = if (b) View.GONE else View.VISIBLE
-            access.visibility = if (a) View.GONE else View.VISIBLE
             val o = !settings.connectPopup || ConnectPopup.canOverlay(this)
             overlay.visibility = if (o) View.GONE else View.VISIBLE
-            box.visibility = if (p && n && a && b && o) View.GONE else View.VISIBLE
+            box.visibility = if (p && n && b && o) View.GONE else View.VISIBLE
         }
         return box
     }
