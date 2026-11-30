@@ -183,6 +183,22 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     private var warnedAxes = false
+
+    // During real calls: how much head-tracking data arrives and how far you tilted, every 3 s
+    private var callSamples = 0
+    private var callPeakTilt = 0.0
+    private var callLogMs = 0L
+
+    private fun callDiagnostics() {
+        callSamples++
+        callPeakTilt = maxOf(callPeakTilt, detector.tiltAngle)
+        val ms = ms0()
+        if (ms - callLogMs >= 3000) {
+            AppState.detail("In call: %.0f head-tracking samples/s · biggest left tilt %.2f (needs 0.30)%s".format(
+                callSamples * 1000.0 / (ms - callLogMs), callPeakTilt, if (detector.drifting) " · sensor drifting" else ""))
+            callSamples = 0; callPeakTilt = 0.0; callLogMs = ms
+        }
+    }
     private var wasDrifting = false
     val sensorDrifting get() = detector.drifting
     private var loggedAxes = false
@@ -217,6 +233,11 @@ class GestureService : Service(), BudsLink.Listener {
     // ---------------------------------------------------- call state (main thread)
 
     fun onCallChanged(state: CallState, app: String?) {
+        if (state == CallState.IN_CALL) {
+            callSamples = 0; callPeakTilt = 0.0; callLogMs = ms0()
+            AppState.detail("In a call: tilt hang-up ${if (settings.tiltHangUp) "on" else "OFF"}, " +
+                "test mode ${if (settings.testMode) "ON (won't really hang up)" else "off"}, head gestures ${if (settings.gesturesOn) "on" else "OFF"}")
+        }
         val appCall = state != CallState.IDLE && app != null && !isPhoneApp(app)
         if (appCall && settings.tapControls) startTapCatcher() else stopTapCatcher()
     }
@@ -266,6 +287,7 @@ class GestureService : Service(), BudsLink.Listener {
             lastUiMs = ms
         }
         if (AppState.practising) practicePeaks(mode)
+        else if (AppState.callState == CallState.IN_CALL) callDiagnostics()
         if (g != null) {
             AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f tilt %+.2f, axes ${detector.axesSource}".format(
                 detector.nodDeviation, detector.shakeDeviation, detector.tiltAngle))

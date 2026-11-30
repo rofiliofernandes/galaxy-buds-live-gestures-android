@@ -40,6 +40,7 @@ class CallNotificationListener : NotificationListenerService() {
 
     @Volatile private var ringing: CallButtons? = null
     @Volatile private var ongoing: CallButtons? = null
+    private var lastSeen = ""
 
     override fun onListenerConnected() { instance = this; refresh() }
     override fun onListenerDisconnected() { if (instance === this) instance = null }
@@ -56,10 +57,13 @@ class CallNotificationListener : NotificationListenerService() {
         val list = try { activeNotifications } catch (e: Exception) { null } ?: return
         var newRinging: CallButtons? = null
         var newOngoing: CallButtons? = null
+        val seen = StringBuilder()
         for (sbn in list) {
             val n = sbn.notification ?: continue
             if (!isCallNotification(n)) continue
-            val actions = n.actions ?: continue
+            val actions = n.actions
+            seen.append("${appLabel(sbn.packageName)}: ").append(actions?.joinToString(", ") { "\"${it.title}\"" } ?: "no buttons").append("; ")
+            if (actions == null) continue
             var answer: PendingIntent? = null
             var decline: PendingIntent? = null
             var hangUp: PendingIntent? = null
@@ -74,6 +78,14 @@ class CallNotificationListener : NotificationListenerService() {
         }
         ringing = newRinging
         ongoing = newOngoing
+        // Log the call notifications' buttons whenever they change, so a call app whose
+        // buttons we don't recognise shows up in the log.
+        val seenText = seen.toString()
+        if (seenText != lastSeen) {
+            lastSeen = seenText
+            if (seenText.isNotEmpty()) AppState.detail("Call notification buttons – $seenText" +
+                "recognised: ${listOfNotNull(newRinging?.let { "answer/decline" }, newOngoing?.hangUp?.let { "hang up" }).ifEmpty { listOf("none") }.joinToString()}")
+        }
         val state = callState(this)
         val app = (newRinging ?: newOngoing)?.pkg
         if (state != AppState.callState || app != AppState.callApp) {
@@ -123,6 +135,8 @@ class CallNotificationListener : NotificationListenerService() {
 
     fun hangUp(): String {
         ongoing?.hangUp?.let { if (fire(it)) return "Hung up (${appLabel(ongoing!!.pkg)})" }
+        if (ongoing == null && AppState.callApp != null && !isPhoneApp(AppState.callApp))
+            AppState.log("No hang-up button found on the ${appLabel(AppState.callApp!!)} call notification")
         return if (telecom { it.endCall() }) "Hung up (phone)" else "Couldn't hang up"
     }
 
