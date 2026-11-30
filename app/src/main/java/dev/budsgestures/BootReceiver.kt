@@ -6,8 +6,12 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && Settings(ctx).startOnBoot) {
-            try { GestureService.start(ctx) } catch (_: Exception) {}
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED -> if (Settings(ctx).startOnBoot) {
+                try { GestureService.start(ctx) } catch (_: Exception) {}
+            }
+            // Installing an update stops the app; carry on straight away if the buds are connected
+            Intent.ACTION_MY_PACKAGE_REPLACED -> BudsConnectReceiver.startIfBudsConnected(ctx, "app updated")
         }
     }
 }

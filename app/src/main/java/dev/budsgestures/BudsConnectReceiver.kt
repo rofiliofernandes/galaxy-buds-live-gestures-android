@@ -39,6 +39,30 @@ class BudsConnectReceiver : BroadcastReceiver() {
         }
     }
 
+    companion object {
+        /** True if Galaxy Buds are connected to the phone for audio right now. */
+        @SuppressLint("MissingPermission")
+        fun budsConnectedNow(ctx: Context): Boolean = try {
+            if (Build.VERSION.SDK_INT >= 31 &&
+                ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) false
+            else {
+                val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter
+                val audio = adapter != null && (
+                    adapter.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) == android.bluetooth.BluetoothProfile.STATE_CONNECTED ||
+                    adapter.getProfileConnectionState(android.bluetooth.BluetoothProfile.HEADSET) == android.bluetooth.BluetoothProfile.STATE_CONNECTED)
+                audio && adapter!!.bondedDevices.any { it.name?.contains("Buds", ignoreCase = true) == true }
+            }
+        } catch (_: Exception) { false }
+
+        /** Start the service if the buds are connected and it isn't running (after an update, or opening the app). */
+        fun startIfBudsConnected(ctx: Context, why: String) {
+            if (GestureService.instance != null || !Settings(ctx).autoConnect || !budsConnectedNow(ctx)) return
+            AppState.init(ctx)
+            AppState.detail("Buds already connected – starting ($why)")
+            try { GestureService.start(ctx) } catch (e: Exception) { AppState.log("Couldn't start automatically: ${e.message}") }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun legacyDevice(intent: Intent): BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
 }

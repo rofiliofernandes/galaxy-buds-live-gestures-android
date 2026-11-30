@@ -96,6 +96,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume(); AppState.homeVisible = true; AppState.addListener(refresh); ui.refresh()
         if (Buds.connected) GestureService.instance?.link?.requestBatteryDetails()
+        else if (hasPermissions()) BudsConnectReceiver.startIfBudsConnected(this, "app opened")
     }
     override fun onPause() { AppState.homeVisible = false; AppState.removeListener(refresh); super.onPause() }
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) = ui.refresh()
