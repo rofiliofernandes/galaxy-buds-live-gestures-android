@@ -226,15 +226,19 @@ class GestureDetector(
         speed = if (t - t0 > 0.05) angle(rel(q0, q)) / (t - t0) else speed
         prevQ = q
 
+        // While the head is held tilted (e.g. to hang up), the upright pose the tilt is measured
+        // from must stay put – otherwise it creeps towards the tilt, so the tilt builds up
+        // slowly and then fades while you hold it, and gets cancelled (seen in a real call).
+        val holdingTilt = !tiltSince.isNaN() || abs(tiltAngle) > tiltThreshold * 0.4
         if (speed < 0.35) {
             fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
-            slowBase = toward(slowBase!!, q, min(1.0, dt / 8.0))
+            slowBase = toward(slowBase!!, q, min(1.0, dt / (if (holdingTilt) 60.0 else 8.0)))
         } else {
             // Keep following slowly even while moving, so a slow drift or a change of posture
             // can never freeze the resting pose for good. Gestures last well under a second,
             // so this hardly changes them.
             fastBase = toward(fastBase!!, q, min(1.0, dt / 4.0))
-            slowBase = toward(slowBase!!, q, min(1.0, dt / 20.0))
+            slowBase = toward(slowBase!!, q, min(1.0, dt / (if (holdingTilt) 60.0 else 20.0)))
         }
 
         updateAxes(slowBase!!)
@@ -288,8 +292,8 @@ class GestureDetector(
             return null
         }
 
-        // Straightened up (some tolerance so small wobbles don't cancel)
-        if (tiltAngle < tiltThreshold * 0.7) {
+        // Straightened up (generous tolerance: a head held tilted for a few seconds sags a bit)
+        if (tiltAngle < tiltThreshold * 0.5) {
             val hadTicks = ticks > 0
             tiltSince = Double.NaN; ticks = 0
             return if (hadTicks) Gesture.TILT_CANCEL else null

@@ -436,4 +436,17 @@ class LogicTest {
     @Test fun nodWhileHeadRestsTilted() =
         // head leaning a little to one side (resting on a hand), then a nod
         assertEquals(listOf(NOD), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 2.0, 0.0, 0.35) }, nod = dip(8.0, 1, 0.35, 0.5)))
+
+    @Test fun modestTiltHeldStillHangsUp() =
+        // a modest tilt (~18°) held perfectly still for 4 s – as in a real call
+        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, tilt = { hold(it, 3.0, 7.5, 0.31) }))
+
+    @Test fun tiltHeldWhileHeadSagsStillHangsUp() =
+        // as in the user's call: tilt to ~25°, then the head slowly sags back to ~15° over 3 s
+        assertEquals(listOf(TICK, TICK, HANGUP),
+            runJittery(10.0, C, tilt = { t -> if (t < 3.0) 0.0 else if (t < 3.3) 0.44 else maxOf(0.16, 0.44 - (t - 3.3) * 0.09) }))
+
+    @Test fun slowTiltIntoPositionStillCounts() =
+        // tilting slowly (over ~1.5 s) instead of a quick move
+        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(12.0, C, tilt = { t -> if (t < 8.0) ramp(t, 3.0, 1.5, 0.0, 0.4) else 0.0 }))
 }
