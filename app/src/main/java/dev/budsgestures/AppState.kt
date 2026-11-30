@@ -165,6 +165,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("autoConnect", true)
         set(v) = p.edit().putBoolean("autoConnect", v).apply()
 
+    /** iPhone-style pop-up with battery when the buds connect. */
+    var connectPopup: Boolean
+        get() = p.getBoolean("connectPopup", true)
+        set(v) = p.edit().putBoolean("connectPopup", v).apply()
+
     var startOnBoot: Boolean
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()

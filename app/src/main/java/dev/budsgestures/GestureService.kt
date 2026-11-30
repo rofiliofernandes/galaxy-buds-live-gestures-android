@@ -98,7 +98,15 @@ class GestureService : Service(), BudsLink.Listener {
         super.onDestroy()
     }
 
-    private val widgetUpdater: () -> Unit = { BatteryWidget.update(this) }
+    private var budsReady = false
+
+    /** Keeps the widget current, and shows the connect pop-up once battery levels arrive. */
+    private val widgetUpdater: () -> Unit = {
+        BatteryWidget.update(this)
+        val ready = Buds.connected && Buds.batteryL >= 0
+        if (ready && !budsReady && settings.connectPopup) ConnectPopup.show(this)
+        budsReady = ready
+    }
 
     private val stopIfStillDisconnected = Runnable {
         if (!Buds.connected && settings.autoConnect) {

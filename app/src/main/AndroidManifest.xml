@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- iPhone-style pop-up card when the buds connect -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Only used to tell you if a Galaxy Wearable / Buds plugin app is enabled (it competes for the buds) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 

@@ -11,13 +11,16 @@ Head gestures and safer call controls for **Galaxy Buds Live** — works with **
 - Touch controls: lock, and each earbud's touch & hold action
 - Seamless connection, call path control
 - Firmware info, self test, pairing mode, factory reset
+- Earbud and case battery with voltage and temperature, a home-screen widget, and an
+  iPhone-style pop-up when the buds connect
+- Starts by itself when the buds connect over Bluetooth
 
 ## Gestures
 
 | Situation | Touch | Head |
 |---|---|---|
 | Call ringing | Double tap = answer · Touch & hold = decline | Nod once = answer · Shake once = decline |
-| In a call | Double tap = end call | Tilt head left and hold: a beep every second, call ends after 3 s |
+| In a call | Double tap = end call | Tilt head left and hold: a beep every second, call ends after 3 s (rolling over in bed doesn't count) |
 | Music | Buds' normal controls | Nod twice = play · Shake twice = pause |
 | Any time ("Other" mode) | Hold left / right = your choice (volume, play/pause, assistant, lock phone) | |
 

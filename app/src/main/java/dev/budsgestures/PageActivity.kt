@@ -214,6 +214,15 @@ class PageActivity : Activity() {
             ui.switchRow("Connect automatically", "Start when your Galaxy Buds connect over Bluetooth, stop after they disconnect",
                 get = { settings.autoConnect }) { settings.autoConnect = it },
             ui.switchRow("Start after reboot", "Also start when the phone starts, even before the buds connect", get = { settings.startOnBoot }) { settings.startOnBoot = it },
+            ui.switchRow("Pop-up when buds connect", "A card with both earbuds and the case slides up for a few seconds",
+                get = { settings.connectPopup }) { settings.connectPopup = it },
+            ui.actionRow("Allow pop-up over other apps", sub = {
+                if (ConnectPopup.canOverlay(this)) "Allowed – the full pop-up card is used"
+                else "Not allowed – a small notification is shown instead. Tap to allow."
+            }) {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:$packageName")))
+            },
         ))
     }
 
