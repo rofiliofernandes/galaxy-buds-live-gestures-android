@@ -174,6 +174,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
 
+    /** Music: one nod / shake (true, easier on the neck) or two (fewer accidents). */
+    var singleMusic: Boolean
+        get() = p.getBoolean("singleMusic", true)
+        set(v) = p.edit().putBoolean("singleMusic", v).apply()
+
     /** Master switch for head gestures (quick settings). */
     var gesturesOn: Boolean
         get() = p.getBoolean("gesturesOn", true)

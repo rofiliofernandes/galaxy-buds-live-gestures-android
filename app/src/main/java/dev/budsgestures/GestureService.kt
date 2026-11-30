@@ -30,7 +30,7 @@ import android.view.KeyEvent
  *  Ringing call : nod once = answer, shake once = decline,
  *                 double tap = answer, touch & hold ("Other" mode) = decline   (for app calls like WhatsApp)
  *  In a call    : double tap = end call (app calls); head gestures do nothing
- *  Music        : nod twice = play, shake twice = pause
+ *  Music        : nod once = play, shake once = pause (or twice each, in settings)
  *
  * Calls from the phone app itself already work with the Buds' built-in controls,
  * so the tap catching is only switched on for calls from other apps.
@@ -224,7 +224,7 @@ class GestureService : Service(), BudsLink.Listener {
         val mode = when (AppState.gestureCallState()) {
             CallState.RINGING -> GestureDetector.Mode.SINGLE
             CallState.IN_CALL -> GestureDetector.Mode.IN_CALL
-            CallState.IDLE -> GestureDetector.Mode.DOUBLE
+            CallState.IDLE -> if (settings.singleMusic) GestureDetector.Mode.SINGLE else GestureDetector.Mode.DOUBLE
         }
         if (AppState.deviceName != axesFor) { applySettings(); loggedAxes = false; axesSamples = 0 }   // other pair: its own calibration
         calibrationListener?.let { cl ->

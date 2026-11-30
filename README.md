@@ -21,7 +21,7 @@ Head gestures and safer call controls for **Galaxy Buds Live** — works with **
 |---|---|---|
 | Call ringing | Double tap = answer · Touch & hold = decline | Nod once = answer · Shake once = decline |
 | In a call | Double tap = end call | Tilt head left and hold: a beep every second, call ends after 3 s (rolling over in bed doesn't count) |
-| Music | Buds' normal controls | Nod twice = play · Shake twice = pause |
+| Music | Buds' normal controls | Nod = play · Shake = pause (once by default, twice in settings) |
 | Any time ("Other" mode) | Hold left / right = your choice (volume, play/pause, assistant, lock phone) | |
 
 ## Install

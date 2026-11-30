@@ -181,7 +181,9 @@ class PageActivity : Activity() {
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
             ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – the call ends after 3 s. Straighten up to cancel.",
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
-            ui.switchRow("Music", "Nod twice to play · shake twice to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
+            ui.switchRow("Music", "Nod to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
+            ui.segmented("For music, nod or shake", null, listOf("Once", "Twice"),
+                get = { if (settings.singleMusic) 0 else 1 }) { settings.singleMusic = it == 0 },
         ))
         root.addView(ui.sectionLabel("Practice"))
         root.addView(ui.card(
