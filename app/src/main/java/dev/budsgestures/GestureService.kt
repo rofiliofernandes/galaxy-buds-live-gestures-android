@@ -1,5 +1,7 @@
 package dev.budsgestures
 
+import kotlin.math.sqrt
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -153,7 +155,19 @@ class GestureService : Service(), BudsLink.Listener {
     fun applySettings() {
         val (n, s) = settings.thresholds()
         detector.setThresholds(n, s)
+        axesFor = AppState.deviceName
+        detector.setHeadAxes(settings.headAxes(axesFor))
     }
+
+    private var axesFor = ""
+    private var warnedAxes = false
+
+    /** Set by the calibration screen: receives every orientation sample (w, x, y, z). */
+    @Volatile var calibrationListener: ((DoubleArray) -> Unit)? = null
+
+    /** Rotation between two orientations, in the earbud's frame (for calibration). */
+    fun rotationBetween(a: DoubleArray, b: DoubleArray) = detector.rotationBetween(a, b)
+    val gestureAxesDontFit get() = detector.defaultsDontFit
 
     fun setTouchAndHoldOther(enable: Boolean): Boolean = link.setTouchAndHoldOther(enable)
 
@@ -171,6 +185,7 @@ class GestureService : Service(), BudsLink.Listener {
     fun toggleTouchpadLock(): Boolean = setTouchpadLock(AppState.touchLocked != true)
 
     private fun now() = SystemClock.elapsedRealtime() / 1000.0
+    private fun ms0() = SystemClock.elapsedRealtime()
 
     // ---------------------------------------------------- call state (main thread)
 
@@ -187,7 +202,21 @@ class GestureService : Service(), BudsLink.Listener {
             CallState.IN_CALL -> GestureDetector.Mode.IN_CALL
             CallState.IDLE -> GestureDetector.Mode.DOUBLE
         }
+        if (AppState.deviceName != axesFor) applySettings()   // other pair: use its own calibration
+        calibrationListener?.let { cl ->
+            val n = sqrt(q.sumOf { (it * it).toDouble() })
+            cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
+        }
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
+        if (detector.defaultsDontFit && !warnedAxes) {
+            warnedAxes = true
+            AppState.log("These buds sit differently from the built-in head settings – calibrate in Head gestures for best results")
+        }
+        if (calibrationListener != null) {
+            if (ms0() - lastUiMs > 200) { AppState.nodDev = detector.nodDeviation; AppState.shakeDev = detector.shakeDeviation
+                AppState.tiltDev = detector.tiltAngle; AppState.changed(); lastUiMs = ms0() }
+            return
+        }
         val ms = SystemClock.elapsedRealtime()
         if (ms - lastUiMs > 200) {
             AppState.nodDev = detector.nodDeviation
@@ -243,7 +272,7 @@ class GestureService : Service(), BudsLink.Listener {
         val nod = g == GestureDetector.Gesture.NOD
         val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
         val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
-        if (!wearing && !practice) { AppState.detail("$name ignored – buds not in your ears"); return }
+        if (!wearing && !practice) { AppState.log("$name ignored – buds not in your ears"); return }
         if (practice) {
             if (state == CallState.RINGING) {
                 AppState.log("Practice: $name – would ${if (nod) "answer" else "decline"} ✓")

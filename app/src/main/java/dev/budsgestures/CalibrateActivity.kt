@@ -1,0 +1,169 @@
+package dev.budsgestures
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+
+/**
+ * Measures how these buds sit in the user's ears: turn, nod and tilt are each done once while
+ * we record the head-tracking data, then the axes are saved for this pair of buds.
+ * Every step starts with a beep, so you don't have to watch the screen.
+ */
+class CalibrateActivity : Activity() {
+
+    private class Step(val title: String, val text: String, val seconds: Double)
+
+    private val steps = listOf(
+        Step("Look straight ahead", "Keep still…", 2.0),
+        Step("Turn left and back", "Turn your head to the LEFT, back to the middle – twice", 5.0),
+        Step("Look straight ahead", "Keep still…", 1.5),
+        Step("Nod", "Nod your head DOWN and back up – twice", 5.0),
+        Step("Look straight ahead", "Keep still…", 1.5),
+        Step("Tilt left and hold", "Tilt your head to your LEFT shoulder and hold it there", 4.0),
+    )
+
+    private lateinit var ui: Ui
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var title: TextView
+    private lateinit var body: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var button: TextView
+    private var tone: ToneGenerator? = null
+
+    @Volatile private var latest: DoubleArray? = null
+    @Volatile private var recording: MutableList<DoubleArray>? = null
+    private var base: DoubleArray? = null
+    private val recorded = mutableMapOf<Int, List<DoubleArray>>()
+    private var running = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ui = Ui(this)
+        val root = ui.screen("Calibrate head gestures", back = true)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(ui.dp(24), ui.dp(28), ui.dp(24), ui.dp(28))
+            background = ui.rounded(Ui.C.CARD, 26)
+        }
+        title = ui.text("", 24f, Ui.C.TEXT, bold = true).apply { gravity = Gravity.CENTER }
+        body = ui.text("", 16f, Ui.C.SUB).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(12), 0, ui.dp(20)) }
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; progressDrawable.setTint(Ui.C.ACCENT)
+        }
+        box.addView(title); box.addView(body)
+        box.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(8)))
+        root.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = ui.dp(12); rightMargin = ui.dp(12); topMargin = ui.dp(12)
+        })
+        button = ui.bigButton(label = { if (running) "Cancel" else "Start" }) { if (running) cancel() else start() }
+        root.addView(button.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(20); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
+        })
+        root.addView(ui.note("Sit or stand upright with both buds in. Each step starts with a beep and lasts a few seconds. " +
+            "Make the movements clear but natural – like answering yes or no to someone."))
+        ui.refresh()
+        intro()
+    }
+
+    override fun onDestroy() {
+        GestureService.instance?.calibrationListener = null
+        main.removeCallbacksAndMessages(null)
+        tone?.release()
+        super.onDestroy()
+    }
+
+    private fun intro() {
+        title.text = "Teach the app your head"
+        body.text = "Takes about 20 seconds:\nturn left · nod · tilt left"
+        progress.progress = 0
+        progress.visibility = View.INVISIBLE
+    }
+
+    private fun start() {
+        val svc = GestureService.instance
+        if (svc == null || !Buds.connected) { ui.toast("Connect your buds first"); return }
+        recorded.clear()
+        running = true; ui.refresh()
+        svc.calibrationListener = { q ->
+            latest = q
+            recording?.let { r -> base?.let { b -> synchronized(r) { r += svc.rotationBetween(b, q) } } }
+        }
+        progress.visibility = View.VISIBLE
+        main.postDelayed({ runStep(0) }, 400)
+    }
+
+    private fun cancel() {
+        running = false; ui.refresh()
+        GestureService.instance?.calibrationListener = null
+        main.removeCallbacksAndMessages(null)
+        recording = null
+        intro()
+    }
+
+    private fun runStep(i: Int) {
+        if (!running) return
+        if (i >= steps.size) { finishCalibration(); return }
+        val st = steps[i]
+        title.text = st.title; body.text = st.text
+        beep(if (i % 2 == 0) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK)
+        val moving = i % 2 == 1
+        if (moving) {
+            base = latest
+            recording = mutableListOf()
+        }
+        val total = (st.seconds * 1000).toLong()
+        val startMs = System.currentTimeMillis()
+        val tick = object : Runnable {
+            override fun run() {
+                if (!running) return
+                val p = ((System.currentTimeMillis() - startMs) * 1000 / total).toInt()
+                progress.progress = p.coerceAtMost(1000)
+                if (p < 1000) main.postDelayed(this, 50)
+            }
+        }
+        main.post(tick)
+        main.postDelayed({
+            if (moving) recording?.let { r -> recorded[i] = synchronized(r) { r.toList() } }
+            recording = null
+            runStep(i + 1)
+        }, total)
+    }
+
+    private fun finishCalibration() {
+        running = false; ui.refresh()
+        GestureService.instance?.calibrationListener = null
+        progress.visibility = View.INVISIBLE
+        val axes = GestureDetector.calibrate(recorded[1].orEmpty(), recorded[3].orEmpty(), recorded[5].orEmpty())
+        if (axes == null) {
+            beep(ToneGenerator.TONE_PROP_NACK)
+            title.text = "Couldn't measure that"
+            body.text = "One of the movements was too small or too similar to another. Tap Start to try again – a bit bigger this time."
+            AppState.log("Head calibration failed – movements too small")
+            return
+        }
+        Settings(this).setHeadAxes(AppState.deviceName, axes)
+        GestureService.instance?.applySettings()
+        beep(ToneGenerator.TONE_PROP_ACK)
+        title.text = "Done ✓"
+        body.text = "Head gestures are now tuned to ${AppState.deviceName.ifEmpty { "these buds" }}.\nTry them in Practice call."
+        AppState.log("Head gestures calibrated for ${AppState.deviceName}")
+    }
+
+    private fun beep(type: Int) {
+        try {
+            tone?.release()
+            tone = ToneGenerator(AudioManager.STREAM_MUSIC, 90).also { it.startTone(type, 180) }
+        } catch (_: Exception) {}
+    }
+}

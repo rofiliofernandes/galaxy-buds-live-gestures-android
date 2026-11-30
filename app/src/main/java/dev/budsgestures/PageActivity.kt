@@ -158,6 +158,21 @@ class PageActivity : Activity() {
         root.addView(ui.card(
             ui.switchRow("Test mode", "Beep and log what a gesture would do – nothing is answered, paused or locked", get = { settings.testMode }) { settings.testMode = it },
         ))
+        root.addView(ui.sectionLabel("Fit"))
+        root.addView(ui.card(
+            ui.actionRow("Calibrate head gestures", sub = {
+                val name = AppState.deviceName
+                when {
+                    name.isNotEmpty() && settings.headAxes(name) != null -> "Calibrated for $name"
+                    GestureService.instance?.gestureAxesDontFit == true -> "Recommended – these buds sit differently from the built-in settings"
+                    else -> "Not calibrated – takes 20 s: turn, nod, tilt"
+                }
+            }) { startActivity(Intent(this, CalibrateActivity::class.java)) },
+            ui.actionRow("Reset calibration", staticSub = "Go back to the built-in settings for these buds") {
+                settings.setHeadAxes(AppState.deviceName, null); GestureService.instance?.applySettings()
+                ui.toast("Calibration reset"); ui.refresh()
+            },
+        ))
         root.addView(ui.sectionLabel("Gestures"))
         root.addView(ui.card(
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
@@ -182,8 +197,9 @@ class PageActivity : Activity() {
         root.addView(ui.sectionLabel("Live"))
         val live = ui.text("", 13f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }
         ui.bind {
-            live.text = "Head tracking  %.1f/s\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f  (left +)".format(
-                AppState.samplesPerSec, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
+            val wear = listOf(Buds.placementL, Buds.placementR).joinToString(" / ") { it.label }
+            live.text = "Head tracking  %.1f/s\nWearing  %s\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f  (left +)".format(
+                AppState.samplesPerSec, wear, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
         }
         root.addView(ui.card(ui.padded(live)))
     }

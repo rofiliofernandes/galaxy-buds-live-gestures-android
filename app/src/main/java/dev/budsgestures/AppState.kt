@@ -174,6 +174,18 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
 
+    /** Calibrated head axes (turn left, nod down, tilt left – earbud frame) for one pair of buds. */
+    fun headAxes(device: String): Triple<DoubleArray, DoubleArray, DoubleArray>? {
+        val v = p.getString("axes_$device", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() } ?: return null
+        if (v.size != 9) return null
+        return Triple(doubleArrayOf(v[0], v[1], v[2]), doubleArrayOf(v[3], v[4], v[5]), doubleArrayOf(v[6], v[7], v[8]))
+    }
+
+    fun setHeadAxes(device: String, axes: Triple<DoubleArray, DoubleArray, DoubleArray>?) {
+        if (axes == null) p.edit().remove("axes_$device").apply()
+        else p.edit().putString("axes_$device", (axes.first + axes.second + axes.third).joinToString(",")).apply()
+    }
+
     /** 0 = less sensitive, 1 = normal, 2 = more sensitive */
     var sensitivity: Int
         get() = p.getInt("sensitivity", 1)
