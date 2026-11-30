@@ -46,6 +46,10 @@ class CalibrateActivity : Activity() {
     private var base: DoubleArray? = null
     private val recorded = mutableMapOf<Int, List<DoubleArray>>()
     private var running = false
+    private var currentStep = -1
+    private val raw = StringBuilder()        // every sample, for troubleshooting
+    private var rawStart = 0L
+    private lateinit var share: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +74,17 @@ class CalibrateActivity : Activity() {
         root.addView(button.apply {
             (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(20); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
         })
+        share = ui.bigButton(label = { "Share the recording" }, primary = { false }) {
+            val text = "Buds Gestures head recording – ${AppState.deviceName}\nSteps: 0 still, 1 turn left & back x2, 2 still, 3 nod x2, 4 still, 5 tilt left & hold\n" +
+                synchronized(raw) { raw.toString() }
+            startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text)
+            }, "Share head recording"))
+        }.apply {
+            visibility = View.GONE
+            (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(12); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
+        }
+        root.addView(share)
         root.addView(ui.note("Sit or stand upright with both buds in. Each step starts with a beep and lasts a few seconds. " +
             "Make the movements clear but natural – like answering yes or no to someone."))
         ui.refresh()
@@ -94,9 +109,17 @@ class CalibrateActivity : Activity() {
         val svc = GestureService.instance
         if (svc == null || !Buds.connected) { ui.toast("Connect your buds first"); return }
         recorded.clear()
+        share.visibility = View.GONE
         running = true; ui.refresh()
+        synchronized(raw) { raw.setLength(0); raw.append("ms,step,w,x,y,z\n") }
+        rawStart = android.os.SystemClock.elapsedRealtime()
         svc.calibrationListener = { q ->
             latest = q
+            synchronized(raw) {
+                raw.append(android.os.SystemClock.elapsedRealtime() - rawStart).append(',').append(currentStep)
+                for (v in q) raw.append(',').append("%.4f".format(java.util.Locale.US, v))
+                raw.append('\n')
+            }
             recording?.let { r -> base?.let { b -> synchronized(r) { r += svc.rotationBetween(b, q) } } }
         }
         progress.visibility = View.VISIBLE
@@ -115,6 +138,7 @@ class CalibrateActivity : Activity() {
         if (!running) return
         if (i >= steps.size) { finishCalibration(); return }
         val st = steps[i]
+        currentStep = i
         title.text = st.title; body.text = st.text
         beep(if (i % 2 == 0) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK)
         val moving = i % 2 == 1
@@ -144,7 +168,16 @@ class CalibrateActivity : Activity() {
         running = false; ui.refresh()
         GestureService.instance?.calibrationListener = null
         progress.visibility = View.INVISIBLE
+        currentStep = -1
+        share.visibility = View.VISIBLE
+        fun biggest(k: Int) = recorded[k].orEmpty().maxOfOrNull { kotlin.math.sqrt(it[0] * it[0] + it[1] * it[1] + it[2] * it[2]) } ?: 0.0
+        AppState.detail("Calibration movement: turn %.2f rad (%d samples), nod %.2f (%d), tilt %.2f (%d)".format(
+            biggest(1), recorded[1]?.size ?: 0, biggest(3), recorded[3]?.size ?: 0, biggest(5), recorded[5]?.size ?: 0))
         val axes = GestureDetector.calibrate(recorded[1].orEmpty(), recorded[3].orEmpty(), recorded[5].orEmpty())
+        axes?.let { (t, n, l) ->
+            fun f(v: DoubleArray) = v.joinToString(", ") { "%.2f".format(it) }
+            AppState.detail("Calibrated axes – turn (${f(t)}), nod (${f(n)}), tilt (${f(l)})")
+        }
         if (axes == null) {
             beep(ToneGenerator.TONE_PROP_NACK)
             title.text = "Couldn't measure that"

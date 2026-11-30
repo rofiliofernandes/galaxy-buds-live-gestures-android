@@ -160,6 +160,27 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     private var axesFor = ""
+    // Practice diagnostics: the biggest movement seen each second, so the log shows how close
+    // a nod / shake / tilt came to counting.
+    private var peakStart = 0L
+    private var peakNod = 0.0; private var peakTurn = 0.0; private var peakTilt = 0.0; private var peakSamples = 0
+
+    private fun practicePeaks(mode: GestureDetector.Mode) {
+        val ms = ms0()
+        peakNod = maxOf(peakNod, kotlin.math.abs(detector.nodDeviation))
+        peakTurn = maxOf(peakTurn, kotlin.math.abs(detector.shakeDeviation))
+        peakTilt = maxOf(peakTilt, detector.tiltAngle)
+        peakSamples++
+        if (ms - peakStart >= 1000) {
+            if (peakStart != 0L) {
+                val (n, t) = settings.thresholds()
+                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · tilt %.2f (needs 0.30) · %d samples, axes %s"
+                    .format(peakNod, n, peakTurn, t, peakTilt, peakSamples, detector.axesSource))
+            }
+            peakStart = ms; peakNod = 0.0; peakTurn = 0.0; peakTilt = 0.0; peakSamples = 0
+        }
+    }
+
     private var warnedAxes = false
     private var loggedAxes = false
     private var axesSamples = 0
@@ -233,6 +254,7 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.changed()
             lastUiMs = ms
         }
+        if (AppState.practising) practicePeaks(mode)
         if (g != null) {
             AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f tilt %+.2f, axes ${detector.axesSource}".format(
                 detector.nodDeviation, detector.shakeDeviation, detector.tiltAngle))
