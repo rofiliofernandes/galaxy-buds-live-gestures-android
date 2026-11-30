@@ -189,6 +189,67 @@ class LogicTest {
         assertTrue("tilt right is negative tilt", tiltR < -0.35)
     }
 
+    // ------------------------------------------------------------ another earbud / calibration
+
+    // An earbud sitting at a completely different angle (e.g. the other pair, or the right bud
+    // sending the data). Head movements are made in the world: turn about up (world Y),
+    // nod about world X, tilt about world Z.
+    private fun axisAngle(ax: DoubleArray, a: Double): DoubleArray {
+        val n = sqrt(ax[0]*ax[0] + ax[1]*ax[1] + ax[2]*ax[2])
+        return doubleArrayOf(cos(a/2), ax[0]/n*sin(a/2), ax[1]/n*sin(a/2), ax[2]/n*sin(a/2))
+    }
+    private val otherBase = axisAngle(doubleArrayOf(0.3, 0.8, 0.2), 2.0)
+    private fun worldPose(turn: Double, nod: Double, tilt: Double): DoubleArray {
+        val r = mulQ(mulQ(axisAngle(doubleArrayOf(0.0, 1.0, 0.0), turn), axisAngle(doubleArrayOf(1.0, 0.0, 0.0), nod)),
+                     axisAngle(doubleArrayOf(0.0, 0.0, 1.0), tilt))
+        val n = doubleArrayOf(1.0, rng.nextGaussian()*0.003, rng.nextGaussian()*0.003, rng.nextGaussian()*0.003)
+        return mulQ(mulQ(r, otherBase), n)
+    }
+    private fun runOther(det: GestureDetector, dur: Double, mode: GestureDetector.Mode,
+                         turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }
+    ): List<GestureDetector.Gesture> {
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < dur) {
+            val t = i / 20.0
+            val q = worldPose(turn(t), nod(t), tilt(t))
+            det.feed(t, q[1], q[2], q[3], q[0], mode)?.let { out += it }
+            i++
+        }
+        return out
+    }
+
+    @Test fun otherEarbudShakesWorkWithoutCalibration() {
+        val det = GestureDetector()
+        assertEquals(listOf(SHAKE), runOther(det, 8.0, S, turn = osc(3.0, 1, 0.6, 0.7)))
+        assertTrue("noticed the default axes don't fit", det.defaultsDontFit)
+        assertEquals(listOf(SHAKE), runOther(GestureDetector(), 8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
+        assertEquals(emptyList<Any>(), runOther(GestureDetector(), 10.0, D))
+    }
+
+    @Test fun calibrationLearnsAnyEarbud() {
+        val det = GestureDetector()
+        val b = worldPose(0.0, 0.0, 0.0)
+        fun rec(turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }) =
+            (0 until 100).map { val t = it / 20.0; det.rotationBetween(b, worldPose(turn(t), nod(t), tilt(t))) }
+        val axes = GestureDetector.calibrate(
+            turns = rec(turn = osc(0.5, 2, 0.7, 1.5)),
+            nods = rec(nod = dip(0.5, 2, 0.4, 1.5)),
+            tilt = rec(tilt = { hold(it, 0.5, 4.5, 0.45) }))
+        assertNotNull(axes)
+        val cal = GestureDetector().apply { setHeadAxes(axes) }
+        assertEquals(listOf(NOD), runOther(cal, 8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
+        val cal2 = GestureDetector().apply { setHeadAxes(axes) }
+        assertEquals(listOf(TICK, TICK, HANGUP), runOther(cal2, 10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
+        val cal3 = GestureDetector().apply { setHeadAxes(axes) }
+        assertEquals(emptyList<Any>(), runOther(cal3, 10.0, C, tilt = { hold(it, 3.0, 7.0, -0.5) }))
+        val cal4 = GestureDetector().apply { setHeadAxes(axes) }
+        assertEquals(emptyList<Any>(), runOther(cal4, 10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
+    }
+
+    @Test fun calibrationRejectsNoMovement() =
+        assertEquals(null, GestureDetector.calibrate(List(50) { doubleArrayOf(0.0, 0.0, 0.0) }, List(50) { doubleArrayOf(0.0, 0.0, 0.0) }, List(50) { doubleArrayOf(0.0, 0.0, 0.0) }))
+
     // ------------------------------------------------------------ calls
 
     @Test fun callButtonLabels() {

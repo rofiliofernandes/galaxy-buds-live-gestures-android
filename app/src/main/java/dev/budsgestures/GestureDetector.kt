@@ -39,6 +39,37 @@ class GestureDetector(
         val NOD_DOWN = perpendicular(norm(doubleArrayOf(-0.18, 0.86, -0.47)), TURN_LEFT)
         val TILT_LEFT = perpendicular(perpendicular(norm(doubleArrayOf(-0.20, 0.54, 0.80)), TURN_LEFT), NOD_DOWN)
 
+        fun cross(a: DoubleArray, b: DoubleArray) = norm(doubleArrayOf(
+            a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]))
+
+        /** Main direction of a back-and-forth movement; the sign follows the first big movement. */
+        private fun dominant(rots: List<DoubleArray>, minAngle: Double): DoubleArray? {
+            val big = rots.filter { sqrt(dot(it, it)) > minAngle }
+            if (big.size < 3) return null
+            val first = big.first()
+            val sum = DoubleArray(3)
+            for (v in big) { val sgn = if (dot(v, first) >= 0) 1.0 else -1.0; for (i in 0..2) sum[i] += sgn * v[i] }
+            return if (sqrt(dot(sum, sum)) < 1e-6) null else norm(sum)
+        }
+
+        /**
+         * Head axes from a calibration recording: rotation vectors (earbud frame, from the
+         * resting pose) while turning left & back, nodding down & back, and holding a left tilt.
+         * Returns (turn left, nod down, tilt left), mutually perpendicular, or null if a step
+         * was too small to measure.
+         */
+        fun calibrate(turns: List<DoubleArray>, nods: List<DoubleArray>, tilt: List<DoubleArray>): Triple<DoubleArray, DoubleArray, DoubleArray>? {
+            val turn = dominant(turns, 0.25) ?: return null
+            val nodRaw = dominant(nods, 0.12) ?: return null
+            val tiltRaw = dominant(tilt, 0.15) ?: return null
+            val nod = perpendicular(nodRaw, turn)
+            val c = cross(turn, nod)
+            val tl = if (dot(c, tiltRaw) >= 0) c else DoubleArray(3) { -c[it] }
+            // Sanity: the three movements must really have been different
+            if (abs(dot(nodRaw, turn)) > 0.7 || abs(dot(tiltRaw, nod)) > 0.8) return null
+            return Triple(turn, nod, tl)
+        }
+
         private fun perpendicular(v: DoubleArray, to: DoubleArray): DoubleArray {
             val d = dot(v, to)
             return norm(DoubleArray(3) { v[it] - d * to[it] })
@@ -47,6 +78,53 @@ class GestureDetector(
         fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
         fun norm(v: DoubleArray): DoubleArray { val n = sqrt(dot(v, v)); return DoubleArray(3) { v[it] / n } }
     }
+
+    // Head axes in the earbud's frame. The defaults were measured on one earbud; another earbud
+    // (e.g. the other pair, or the right bud sending the data) sits at a different angle, so
+    // the axes would be wrong and gestures would never be seen. So:
+    //  - after calibration, the user's own measured axes are used;
+    //  - otherwise, if the default turn axis doesn't match "up" (from the buds' gravity-based
+    //    orientation) the defaults clearly don't fit this earbud, and we fall back to up for
+    //    turning and the horizontal plane for nod/tilt, so at least shakes and nods work.
+    private var calibrated: Triple<DoubleArray, DoubleArray, DoubleArray>? = null
+    private var upAxis = TURN_LEFT
+    private var nodAxis = NOD_DOWN
+    private var tiltAxis = TILT_LEFT
+
+    /** True while the built-in axes don't fit this earbud (calibration recommended). */
+    var defaultsDontFit = false
+        private set
+
+    /** Use calibrated turn-left / nod-down / tilt-left axes (earbud frame), or null for automatic. */
+    fun setHeadAxes(axes: Triple<DoubleArray, DoubleArray, DoubleArray>?) { calibrated = axes }
+
+    /** World "up" in the earbud's frame for orientation q (w, x, y, z). */
+    private fun upInBud(q: DoubleArray): DoubleArray {
+        val v = mul(mul(conj(q), doubleArrayOf(0.0, 0.0, 1.0, 0.0)), q)
+        return norm(doubleArrayOf(v[1], v[2], v[3]))
+    }
+
+    private fun updateAxes(base: DoubleArray) {
+        calibrated?.let { (t, n, l) -> upAxis = t; nodAxis = n; tiltAxis = l; defaultsDontFit = false; return }
+        val up = upInBud(base)
+        if (dot(up, TURN_LEFT) > 0.80) {          // within ~35°: the defaults fit this earbud
+            upAxis = TURN_LEFT; nodAxis = NOD_DOWN; tiltAxis = TILT_LEFT; defaultsDontFit = false
+            return
+        }
+        defaultsDontFit = true
+        upAxis = up
+        nodAxis = perpendicular(NOD_DOWN, up)
+        val c = cross(up, nodAxis)
+        tiltAxis = if (dot(c, TILT_LEFT) >= 0) c else DoubleArray(3) { -c[it] }
+    }
+
+    /** Rotation (axis × angle) from [from] to [to], in the earbud's frame. Both (w, x, y, z). */
+    fun rotationBetween(from: DoubleArray, to: DoubleArray) = rotVec(rel(from, to))
+
+    /** The current orientation (w, x, y, z), or null before the first sample. */
+    val orientation: DoubleArray? get() = prevQ
+    /** World up in the earbud's frame for the current resting pose. */
+    val up: DoubleArray get() = upAxis
 
     private val nod = Axis(nodThreshold)
     private val shake = Axis(shakeThreshold)
@@ -93,10 +171,11 @@ class GestureDetector(
             slowBase = toward(slowBase!!, q, min(1.0, dt / 8.0))
         }
 
+        updateAxes(slowBase!!)
         val r = rotVec(rel(fastBase!!, q))
-        nod.update(t, dot(r, NOD_DOWN), window)
-        shake.update(t, dot(r, TURN_LEFT), window)
-        tiltAngle = dot(rotVec(rel(slowBase!!, q)), TILT_LEFT)
+        nod.update(t, dot(r, nodAxis), window)
+        shake.update(t, dot(r, upAxis), window)
+        tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
 
         if (t < blockedUntil) return null
 
