@@ -33,6 +33,9 @@ class GestureDetector(
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
+        const val DRIFT_WINDOW = 4.0     // seconds
+        const val DRIFT_START = 4.0      // rad net rotation in the window (~230°) = drifting
+        const val DRIFT_STOP = 2.0
         // Head axes in the sensor frame, from the user's measurements, made mutually
         // perpendicular (real head axes are), starting from the cleanest one (turn).
         val TURN_LEFT = norm(doubleArrayOf(-1.0, 0.05, 0.0))
@@ -160,10 +163,53 @@ class GestureDetector(
     fun setThresholds(nodT: Double, shakeT: Double) { nod.t = nodT; shake.t = shakeT }
 
     /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
+    // ------------------------------------------------------------ sensor drift
+    //
+    // Sometimes the buds' orientation keeps turning on its own at 50–100 °/s while the head is
+    // still (seen in the user's recordings), and the rate and direction wander, so it can't be
+    // subtracted reliably. A head can't keep rotating the same way for long, so when the net
+    // rotation over the last few seconds is more than ~¾ of a turn, the data is ignored until
+    // it settles, and the app tells the user how to reset the buds.
+
+    private val deltas = ArrayDeque<Pair<Double, DoubleArray>>()
+    private val net = DoubleArray(3)
+    private var prevRaw: DoubleArray? = null
+
+    /** True while the buds' motion sensor is drifting (no gestures are detected then). */
+    var drifting = false
+        private set
+
+    /** Net rotation over the last few seconds, radians (for the log). */
+    val driftAmount get() = sqrt(dot(net, net))
+
+    private fun checkDrift(t: Double, raw: DoubleArray) {
+        val pr = prevRaw
+        prevRaw = raw
+        if (pr == null) return
+        val d = rotVec(rel(pr, raw))
+        deltas.addLast(t to d); for (i in 0..2) net[i] += d[i]
+        while (deltas.size > 1 && t - deltas.first().first > DRIFT_WINDOW) {
+            val old = deltas.removeFirst().second; for (i in 0..2) net[i] -= old[i]
+        }
+        val m = driftAmount
+        if (!drifting && m > DRIFT_START) drifting = true
+        else if (drifting && m < DRIFT_STOP) drifting = false
+    }
+
     fun feed(t: Double, x: Double, y: Double, z: Double, w: Double, mode: Mode = Mode.DOUBLE): Gesture? {
-        val q = normQ(doubleArrayOf(w, x, y, z))
         val dt = if (lastT.isNaN()) 0.0 else (t - lastT).coerceAtLeast(0.0)
         lastT = t
+        val q = normQ(doubleArrayOf(w, x, y, z))
+        checkDrift(t, q)
+        if (drifting) {
+            // Start afresh once it settles: nothing measured during the drift counts
+            fastBase = q; slowBase = q; prevQ = q; speed = 0.0
+            nod.reset(); shake.reset()
+            nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
+            tiltSince = Double.NaN; ticks = 0; lastUntilted = Double.NEGATIVE_INFINITY
+            blockedUntil = t + 1.0
+            return null
+        }
 
         if (fastBase == null) { fastBase = q; slowBase = q; prevQ = q; return null }
 
@@ -185,6 +231,8 @@ class GestureDetector(
         shake.update(t, dot(r, upAxis), window)
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
 
+        // A drift that's building up but not confirmed yet: don't trust anything either
+        if (driftAmount > DRIFT_STOP) blockedUntil = maxOf(blockedUntil, t + 0.5)
         if (t < blockedUntil) return null
 
         return when (mode) {

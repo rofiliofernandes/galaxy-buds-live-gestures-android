@@ -183,6 +183,8 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     private var warnedAxes = false
+    private var wasDrifting = false
+    val sensorDrifting get() = detector.drifting
     private var loggedAxes = false
     private var axesSamples = 0
 
@@ -237,6 +239,14 @@ class GestureService : Service(), BudsLink.Listener {
             loggedAxes = true
             AppState.detail("Head axes: ${detector.axesSource} (built-in fit %.2f, up %s)".format(
                 detector.builtInFit, detector.up.joinToString(", ") { "%.2f".format(it) }))
+        }
+        if (detector.drifting != wasDrifting) {
+            wasDrifting = detector.drifting
+            if (wasDrifting) {
+                AppState.log("Head tracking paused – the buds' motion sensor is spinning on its own. " +
+                    "Put both buds in the case, close the lid for 10 s, then put them back in.")
+                updateNotification("Head tracking paused – reset the buds in the case")
+            } else AppState.log("Head tracking is steady again")
         }
         if (detector.defaultsDontFit && !warnedAxes) {
             warnedAxes = true

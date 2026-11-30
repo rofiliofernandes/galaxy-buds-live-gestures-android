@@ -204,7 +204,8 @@ class PageActivity : Activity() {
         val live = ui.text("", 13f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }
         ui.bind {
             val wear = listOf(Buds.placementL, Buds.placementR).joinToString(" / ") { it.label }
-            val axes = GestureService.instance?.gestureAxesSource ?: "–"
+            val axes = (GestureService.instance?.gestureAxesSource ?: "–") +
+                if (GestureService.instance?.sensorDrifting == true) "\nSensor  DRIFTING – put the buds in the case for 10 s" else ""
             live.text = "Head tracking  %.1f/s\nWearing  %s\nAxes  $axes\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f  (left +)".format(
                 AppState.samplesPerSec, wear, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
         }

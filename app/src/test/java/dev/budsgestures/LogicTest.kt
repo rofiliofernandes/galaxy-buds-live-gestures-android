@@ -367,4 +367,37 @@ class LogicTest {
         val s = BatteryHistory.stats(list)
         assertEquals(null, s.perHourR); assertTrue(s.wornHoursR == 0.0); assertTrue(s.perHourL!! > 10)
     }
+
+    // ------------------------------------------------------------ real recordings from the buds
+
+    /** Rows: ms, step, w, x, y, z (calibration recordings shared from the app). */
+    private fun recording(name: String): List<DoubleArray> {
+        val f = listOf("src/test/resources/$name", "app/src/test/resources/$name").map { java.io.File(it) }.first { it.exists() }
+        return f.readLines().filter { it.isNotBlank() }.map { l -> l.split(',').map { it.toDouble() }.toDoubleArray() }
+    }
+
+    private fun replay(rows: List<DoubleArray>, mode: GestureDetector.Mode): Pair<List<GestureDetector.Gesture>, Boolean> {
+        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>(); var drift = false
+        for (r in rows) {
+            det.feed(r[0] / 1000, r[3], r[4], r[5], r[2], mode)?.let { out += it }
+            if (det.drifting) drift = true
+        }
+        return out to drift
+    }
+
+    @Test fun goodRecordingIsNotDrift() {
+        val (g, drift) = replay(recording("recording_good.csv"), S)
+        assertTrue("no drift", !drift)
+        assertTrue("the turn and nods are seen: $g", SHAKE in g && NOD in g)
+    }
+
+    @Test fun driftingSensorIsCaughtAndIgnored() {
+        for (name in listOf("recording_drift1.csv", "recording_drift2.csv")) {
+            for (m in listOf(S, D, C)) {
+                val (g, drift) = replay(recording(name), m)
+                assertTrue("$name: drift noticed", drift)
+                assertTrue("$name ($m): no gestures from a spinning sensor: $g", g.isEmpty())
+            }
+        }
+    }
 }
