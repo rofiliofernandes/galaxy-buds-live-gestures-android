@@ -161,6 +161,8 @@ class GestureService : Service(), BudsLink.Listener {
 
     private var axesFor = ""
     private var warnedAxes = false
+    private var loggedAxes = false
+    private var axesSamples = 0
 
     /** Set by the calibration screen: receives every orientation sample (w, x, y, z). */
     @Volatile var calibrationListener: ((DoubleArray) -> Unit)? = null
@@ -168,6 +170,7 @@ class GestureService : Service(), BudsLink.Listener {
     /** Rotation between two orientations, in the earbud's frame (for calibration). */
     fun rotationBetween(a: DoubleArray, b: DoubleArray) = detector.rotationBetween(a, b)
     val gestureAxesDontFit get() = detector.defaultsDontFit
+    val gestureAxesSource get() = detector.axesSource
 
     fun setTouchAndHoldOther(enable: Boolean): Boolean = link.setTouchAndHoldOther(enable)
 
@@ -202,12 +205,17 @@ class GestureService : Service(), BudsLink.Listener {
             CallState.IN_CALL -> GestureDetector.Mode.IN_CALL
             CallState.IDLE -> GestureDetector.Mode.DOUBLE
         }
-        if (AppState.deviceName != axesFor) applySettings()   // other pair: use its own calibration
+        if (AppState.deviceName != axesFor) { applySettings(); loggedAxes = false; axesSamples = 0 }   // other pair: its own calibration
         calibrationListener?.let { cl ->
             val n = sqrt(q.sumOf { (it * it).toDouble() })
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
+        if (!loggedAxes && detector.orientation != null && ++axesSamples > 40) {
+            loggedAxes = true
+            AppState.detail("Head axes: ${detector.axesSource} (built-in fit %.2f, up %s)".format(
+                detector.builtInFit, detector.up.joinToString(", ") { "%.2f".format(it) }))
+        }
         if (detector.defaultsDontFit && !warnedAxes) {
             warnedAxes = true
             AppState.log("These buds sit differently from the built-in head settings – calibrate in Head gestures for best results")
@@ -225,7 +233,11 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.changed()
             lastUiMs = ms
         }
-        if (g != null) main.post { onGesture(g, mode) }
+        if (g != null) {
+            AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f tilt %+.2f, axes ${detector.axesSource}".format(
+                detector.nodDeviation, detector.shakeDeviation, detector.tiltAngle))
+            main.post { onGesture(g, mode) }
+        }
     }
 
     override fun onWearChanged() { lastWearChange = now() }

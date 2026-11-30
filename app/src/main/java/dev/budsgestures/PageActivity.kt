@@ -201,7 +201,8 @@ class PageActivity : Activity() {
         val live = ui.text("", 13f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }
         ui.bind {
             val wear = listOf(Buds.placementL, Buds.placementR).joinToString(" / ") { it.label }
-            live.text = "Head tracking  %.1f/s\nWearing  %s\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f  (left +)".format(
+            val axes = GestureService.instance?.gestureAxesSource ?: "–"
+            live.text = "Head tracking  %.1f/s\nWearing  %s\nAxes  $axes\nNod   %+.2f\nTurn  %+.2f\nTilt  %+.2f  (left +)".format(
                 AppState.samplesPerSec, wear, AppState.nodDev, AppState.shakeDev, AppState.tiltDev)
         }
         root.addView(ui.card(ui.padded(live)))

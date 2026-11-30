@@ -107,7 +107,8 @@ class GestureDetector(
     private fun updateAxes(base: DoubleArray) {
         calibrated?.let { (t, n, l) -> upAxis = t; nodAxis = n; tiltAxis = l; defaultsDontFit = false; return }
         val up = upInBud(base)
-        if (dot(up, TURN_LEFT) > 0.80) {          // within ~35°: the defaults fit this earbud
+        builtInFit = dot(up, TURN_LEFT)
+        if (builtInFit > 0.80) {          // within ~35°: the defaults fit this earbud
             upAxis = TURN_LEFT; nodAxis = NOD_DOWN; tiltAxis = TILT_LEFT; defaultsDontFit = false
             return
         }
@@ -125,6 +126,13 @@ class GestureDetector(
     val orientation: DoubleArray? get() = prevQ
     /** World up in the earbud's frame for the current resting pose. */
     val up: DoubleArray get() = upAxis
+
+    /** Which head axes are in use: "calibrated", "built-in" or "automatic (built-in don't fit)". */
+    val axesSource: String get() = when { calibrated != null -> "calibrated"; defaultsDontFit -> "automatic"; else -> "built-in" }
+
+    /** How well the built-in turn axis matches this earbud's "up" (1 = perfectly), for the log. */
+    var builtInFit = 1.0
+        private set
 
     private val nod = Axis(nodThreshold)
     private val shake = Axis(shakeThreshold)
