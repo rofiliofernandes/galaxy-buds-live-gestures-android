@@ -177,8 +177,8 @@ class Settings(ctx: Context) {
 
     /** Seconds the head must stay tilted to hang up (1–3). */
     var hangUpSeconds: Int
-        get() = p.getInt("hangUpSeconds", 2)
-        set(v) = p.edit().putInt("hangUpSeconds", v.coerceIn(1, 3)).apply()
+        get() = p.getInt("hangUpSeconds3", 3)
+        set(v) = p.edit().putInt("hangUpSeconds3", v.coerceIn(1, 3)).apply()
 
     /** Music: one nod / shake (true, easier on the neck) or two (fewer accidents). */
     var singleMusic: Boolean
