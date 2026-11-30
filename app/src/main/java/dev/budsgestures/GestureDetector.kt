@@ -106,8 +106,11 @@ class GestureDetector(
                 val single = mode == Mode.SINGLE
                 // A tilt must never count as a nod: skip while the head is clearly tilted.
                 val tilted = abs(tiltAngle) > tiltThreshold * 0.8
-                val nodReady = !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.sameDirectionBeats() >= 2)
-                val shakeReady = if (single) shake.quickBothWays(t) else shake.sameDirectionBeats() >= 2
+                // Music needs two clear, quick gestures: two nods that each go down and come
+                // straight back, or a shake that swings left-right-left (or right-left-right).
+                // Slow posture changes, chewing or looking around don't add up to that.
+                val nodReady = !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.quickReturnsInWindow() >= 2)
+                val shakeReady = if (single) shake.quickBothWays(t) else shake.alternatingSwings() >= 3
                 when {
                     nodReady && nod.strength() >= shake.strength() -> fire(t, Gesture.NOD)
                     shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
@@ -125,14 +128,6 @@ class GestureDetector(
             val hadTicks = ticks > 0
             tiltSince = Double.NaN; ticks = 0
             lastUntilted = Double.NEGATIVE_INFINITY   // must come back to upright before it can start again
-            return if (hadTicks) Gesture.TILT_CANCEL else null
-        }
-
-        // Rolling onto your side turns the head ~90°; a real head tilt stops around 30–45°.
-        if (tiltAngle > maxTilt) {
-            val hadTicks = ticks > 0
-            tiltSince = Double.NaN; ticks = 0
-            lastUntilted = Double.NEGATIVE_INFINITY   // must come back upright before it can start again
             return if (hadTicks) Gesture.TILT_CANCEL else null
         }
 
@@ -235,7 +230,13 @@ class GestureDetector(
             while (peaks.isNotEmpty() && now - peaks.first().first > window) peaks.removeFirst()
         }
 
-        fun sameDirectionBeats(): Int { val ups = beats.count { it.second > 0 }; return maxOf(ups, beats.size - ups) }
+        fun quickReturnsInWindow() = returns.size
+        /** Longest run of swings that each go the opposite way to the one before. */
+        fun alternatingSwings(): Int {
+            var best = 0; var run = 0; var last = 0
+            for ((_, d) in beats) { run = if (d == -last) run + 1 else 1; last = d; best = maxOf(best, run) }
+            return best
+        }
         fun quickReturns(now: Double) = returns.count { now - it <= 0.5 }
         fun quickBothWays(now: Double): Boolean {
             val recent = beats.filter { now - it.first <= 1.0 }

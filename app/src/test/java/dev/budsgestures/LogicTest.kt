@@ -112,6 +112,10 @@ class LogicTest {
     @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
     @Test fun doubleNod() = assertEquals(listOf(NOD), run(8.0, D, nod = dip(3.0, 2, 0.35, 0.5)))
     @Test fun singleNodIgnoredForMusic() = assertEquals(emptyList<Any>(), run(8.0, D, nod = dip(3.0, 1, 0.35, 0.5)))
+    @Test fun lookingDownTwiceSlowlyIsNotADoubleNod() = assertEquals(emptyList<Any>(),
+        run(10.0, D, nod = { t -> hold(t, 3.0, 4.2, 0.4) + hold(t, 5.0, 6.2, 0.4) }))
+    @Test fun lookingLeftThenBackIsNotADoubleShake() = assertEquals(emptyList<Any>(),
+        run(10.0, D, turn = { t -> hold(t, 3.0, 3.8, 0.8) }))
     @Test fun lookingAsideIgnored() = assertEquals(emptyList<Any>(), run(10.0, D, turn = { hold(it, 3.0, 6.0, 1.0) }))
 
     @Test fun singleNodAnswers() = assertEquals(listOf(NOD), run(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
