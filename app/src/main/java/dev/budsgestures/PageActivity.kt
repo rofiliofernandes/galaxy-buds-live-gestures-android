@@ -14,7 +14,7 @@ import java.util.Locale
 /** Feature pages, like the Galaxy Wearable / Galaxy Buds Client menus. */
 class PageActivity : Activity() {
 
-    enum class Page { NOISE, EQUALIZER, FIND, TOUCH, GESTURES, ADVANCED, SYSTEM }
+    enum class Page { NOISE, EQUALIZER, FIND, TOUCH, GESTURES, ADVANCED, SYSTEM, BATTERY }
 
     companion object {
         fun open(ctx: Context, page: Page) =
@@ -47,6 +47,7 @@ class PageActivity : Activity() {
             Page.GESTURES -> gestures()
             Page.ADVANCED -> advanced()
             Page.SYSTEM -> system()
+            Page.BATTERY -> battery()
         }
     }
 
@@ -239,6 +240,80 @@ class PageActivity : Activity() {
                 if (!Buds.connected) ui.toast("Connect your buds first") else ConnectPopup.show(this)
             },
         ))
+    }
+
+    private fun battery() {
+        val root = ui.screen("Battery history", back = true)
+        var rangeDays = 1
+        root.addView(ui.card(ui.segmented("Show", null, listOf("24 hours", "7 days", "30 days"),
+            get = { when (rangeDays) { 1 -> 0; 7 -> 1; else -> 2 } }) { rangeDays = listOf(1, 7, 30)[it] }))
+
+        val chart = BatteryChartView(this)
+        val legend = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(10), 0, 0)
+            addView(ui.text("●  Left", 13f, BatteryChartView.LEFT, bold = true))
+            addView(ui.text("●  Right", 13f, BatteryChartView.RIGHT, bold = true).apply { setPadding(ui.dp(20), 0, 0, 0) })
+        }
+        root.addView(ui.sectionLabel("Levels"))
+        root.addView(ui.card(ui.padded(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; addView(chart); addView(legend)
+        })))
+
+        root.addView(ui.sectionLabel("While in your ears"))
+        val stats = ui.text("", 15f, Ui.C.TEXT)
+        val advice = ui.text("", 13f, Ui.C.SUB).apply { setPadding(0, ui.dp(10), 0, 0) }
+        root.addView(ui.card(ui.padded(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; addView(stats); addView(advice)
+        })))
+
+        root.addView(ui.sectionLabel("Changes"))
+        val list = ui.text("", 12f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }
+        root.addView(ui.card(ui.padded(list)))
+
+        var shown: List<BatteryHistory.Entry> = emptyList()
+        root.addView(ui.card(
+            ui.actionRow("Copy as CSV", staticSub = "Paste into a spreadsheet") {
+                LogActivity.copyToClipboard(this, BatteryHistory.csv(shown))
+            },
+            ui.actionRow("Share", staticSub = null) {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, BatteryHistory.csv(shown))
+                }, "Share battery history"))
+            },
+            ui.actionRow("Clear history", staticSub = null) {
+                ui.confirm("Clear battery history?", "All saved battery levels will be deleted.", "Clear") { BatteryHistory.clear() }
+            },
+        ).apply { (layoutParams as? LinearLayout.LayoutParams)?.topMargin = ui.dp(16) })
+        root.addView(ui.note("Battery is recorded while this app is connected to your buds. " +
+            "A bud usually drains faster when it's worn alone, or when it's the one handling calls and the microphone."))
+
+        val placeName = BudsProtocol.Placement.entries
+        val fmt = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
+        ui.bind {
+            val now = System.currentTimeMillis()
+            val from = now - rangeDays * 86_400_000L
+            shown = BatteryHistory.since(from)
+            chart.fromMs = from; chart.toMs = now; chart.entries = shown
+            val s = BatteryHistory.stats(shown)
+            fun rate(v: Double?) = v?.let { "%.0f%% per hour".format(it) } ?: "not enough data yet"
+            stats.text = "Left:  ${rate(s.perHourL)}  ·  %.1f h in ear\nRight: ${rate(s.perHourR)}  ·  %.1f h in ear".format(s.wornHoursL, s.wornHoursR)
+            val l = s.perHourL; val r = s.perHourR
+            advice.text = when {
+                l != null && r != null && maxOf(l, r) > 1.4 * minOf(l, r) && maxOf(l, r) - minOf(l, r) >= 3 -> {
+                    val faster = if (l > r) "left" else "right"
+                    "The $faster bud drains noticeably faster. If you often use it alone or for calls, that's normal; " +
+                        "if not, its battery may be wearing out – try a self test in About & system."
+                }
+                kotlin.math.abs(s.wornHoursL - s.wornHoursR) > 0.5 ->
+                    "One bud has been in your ear longer than the other, which explains uneven levels."
+                else -> "Both buds drain about the same."
+            }
+            list.text = shown.takeLast(20).reversed().joinToString("\n") { e ->
+                "%s  L %3d%%  R %3d%%%s  %s/%s".format(fmt.format(java.util.Date(e.t)), e.left, e.right,
+                    e.case?.let { "  case %3d%%".format(it) } ?: "",
+                    placeName.getOrNull(e.placeL)?.label ?: "?", placeName.getOrNull(e.placeR)?.label ?: "?")
+            }.ifEmpty { "Nothing recorded yet – connect your buds." }
+        }
     }
 
     private fun system() {

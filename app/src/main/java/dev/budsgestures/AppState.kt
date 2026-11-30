@@ -57,6 +57,7 @@ object AppState {
 
     /** Loads the saved log once (call from activity/service onCreate). */
     fun init(ctx: Context) {
+        BatteryHistory.init(ctx.filesDir)
         if (logFile != null) return
         val f = java.io.File(ctx.filesDir, "activity.log")
         logFile = f

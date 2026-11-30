@@ -66,6 +66,7 @@ class MainActivity : Activity() {
         root.addView(ui.card(
             ui.actionRow("Noise control", sub = { if (Buds.anc) "Noise cancelling on" else "Noise cancelling off" }) { PageActivity.open(this, PageActivity.Page.NOISE) },
             ui.actionRow("Equalizer", sub = { BudsProtocol.EQ_PRESETS.getOrElse(Buds.equalizer) { "–" } }) { PageActivity.open(this, PageActivity.Page.EQUALIZER) },
+            ui.actionRow("Battery history", staticSub = "Levels over time and how fast each bud drains") { PageActivity.open(this, PageActivity.Page.BATTERY) },
             ui.actionRow("Find my earbuds", staticSub = "Play a sound to find them") { PageActivity.open(this, PageActivity.Page.FIND) },
             ui.actionRow("Touch controls", sub = { "Hold: left ${shortTouch(Buds.touchL)} · right ${shortTouch(Buds.touchR)}" }) { PageActivity.open(this, PageActivity.Page.TOUCH) },
             ui.actionRow("Head gestures", staticSub = "Answer, decline, hang up and music by moving your head") { PageActivity.open(this, PageActivity.Page.GESTURES) },

@@ -335,4 +335,36 @@ class LogicTest {
         assertTrue(abs(d.tempL - 34.4) < 1e-9 && abs(d.tempR - 34.1) < 1e-9)
         assertTrue(abs(d.voltL - 4.07) < 1e-9 && abs(d.voltR - 4.06) < 1e-9)
     }
+
+    // ------------------------------------------------------------ battery history
+
+    private fun be(min: Int, l: Int, r: Int, pl: Int = 1, pr: Int = 1) =
+        BatteryHistory.Entry(min * 60_000L, l, r, null, pl, pr)
+
+    @Test fun drainPerHourWhileWorn() {
+        // 2 hours in both ears: left 100 -> 80, right 100 -> 60
+        val list = (0..12).map { be(it * 10, 100 - it * 20 / 12, 100 - it * 40 / 12) }
+        val s = BatteryHistory.stats(list)
+        assertTrue("left ${s.perHourL}", abs(s.perHourL!! - 10.0) < 1.0)
+        assertTrue("right ${s.perHourR}", abs(s.perHourR!! - 20.0) < 1.0)
+    }
+
+    @Test fun drainIgnoresCaseTimeChargingAndGaps() {
+        val list = listOf(
+            be(0, 90, 90), be(30, 80, 80),                 // worn 30 min: -10 each
+            be(40, 80, 80, pl = 3, pr = 3), be(60, 95, 95, pl = 3, pr = 3),   // in case, charging
+            be(300, 95, 95), be(330, 85, 85),              // 4 h gap (app not running) then worn 30 min
+        )
+        val s = BatteryHistory.stats(list)
+        assertTrue(abs(s.wornHoursL - 1.0 - 10.0 / 60) < 0.01)    // 30 + 10 (until put in case) + 30 min
+        assertTrue("${s.perHourL}", abs(s.perHourL!! - 20.0 / (1.0 + 10.0 / 60)) < 0.1)
+    }
+
+    @Test fun drainNeedsEnoughTime() = assertEquals(null, BatteryHistory.stats(listOf(be(0, 90, 90), be(5, 89, 89))).perHourL)
+
+    @Test fun oneBudWornAlone() {
+        val list = (0..6).map { be(it * 10, 100 - it * 2, 100, pr = 3) }   // right in case
+        val s = BatteryHistory.stats(list)
+        assertEquals(null, s.perHourR); assertTrue(s.wornHoursR == 0.0); assertTrue(s.perHourL!! > 10)
+    }
 }

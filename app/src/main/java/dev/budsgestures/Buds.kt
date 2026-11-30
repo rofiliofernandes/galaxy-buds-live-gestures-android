@@ -40,6 +40,7 @@ object Buds {
         placementL = s.placementL; placementR = s.placementR
         caseAvailableNow = s.batteryCase != null
         if (s.batteryCase != null) { caseBattery = s.batteryCase; caseUpdatedAt = System.currentTimeMillis() }
+        BatteryHistory.record(s.batteryL, s.batteryR, s.batteryCase, s.placementL.ordinal, s.placementR.ordinal)
     }
 
     fun applyExtended(e: BudsProtocol.ExtendedStatus) {
