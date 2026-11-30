@@ -175,6 +175,15 @@ class CallNotificationListener : NotificationListenerService() {
         return local.ifEmpty { all }
     }
 
+    /** For the log: which players the phone sees and their state. */
+    fun describeSessions(): String = controllers().joinToString { c ->
+        val st = when (c.playbackState?.state) {
+            PlaybackState.STATE_PLAYING -> "playing"; PlaybackState.STATE_PAUSED -> "paused"
+            PlaybackState.STATE_STOPPED -> "stopped"; else -> "idle"
+        }
+        "${appLabelForMedia(c)} $st"
+    }.ifEmpty { "no players" }
+
     fun isPlaying(): Boolean = controllers().any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 
     fun play(): String {

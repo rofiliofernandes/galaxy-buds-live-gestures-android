@@ -388,7 +388,7 @@ class GestureService : Service(), BudsLink.Listener {
             val would = when (state) {
                 CallState.RINGING -> if (nod) "answer" else "decline"
                 CallState.IN_CALL -> null
-                CallState.IDLE -> when { nod && !playing -> "play"; !nod && playing -> "pause"; else -> null }
+                CallState.IDLE -> when { nod && !playing -> "play"; !nod -> "pause"; else -> null }
             }
             // Only beep when the gesture would really do something, so stray movements stay quiet
             if (would == null) { AppState.detail("$name detected – nothing to do (test mode)"); return }
@@ -411,10 +411,13 @@ class GestureService : Service(), BudsLink.Listener {
             CallState.IDLE -> when {
                 !settings.mediaGestures -> null
                 nod -> if (listener.isPlaying()) null else listener.play()
-                else -> if (listener.isPlaying()) listener.pause() else null
+                // pause() falls back to the media key, so players that don't show a session still pause
+                else -> listener.pause()
             }
         }
-        AppState.log("$name → ${result ?: "ignored"}")
+        if (result == null && state == CallState.IDLE) {
+            AppState.log("$name → ignored (" + (if (!settings.mediaGestures) "music gestures are off" else "already playing: ${listener.describeSessions()}") + ")")
+        } else AppState.log("$name → ${result ?: "ignored"}")
         result?.let {
             updateNotification(it)
             // A short confirmation tone in the buds, so you know it worked and needn't repeat it
