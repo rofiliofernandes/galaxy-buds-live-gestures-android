@@ -44,6 +44,7 @@ class CalibrateActivity : Activity() {
     @Volatile private var latest: DoubleArray? = null
     @Volatile private var recording: MutableList<DoubleArray>? = null
     private var base: DoubleArray? = null
+    private var uprightPose: DoubleArray? = null
     private val recorded = mutableMapOf<Int, List<DoubleArray>>()
     private var running = false
     private var done = false          // finished successfully
@@ -155,6 +156,7 @@ class CalibrateActivity : Activity() {
         beep(if (i % 2 == 0) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK)
         // Record every step: the moving ones for the axes, the still ones to check you were still
         base = latest
+        if (i == 1) uprightPose = latest   // end of the first "Look straight ahead": head upright
         recording = mutableListOf()
         val total = (st.seconds * 1000).toLong()
         val startMs = System.currentTimeMillis()
@@ -209,6 +211,7 @@ class CalibrateActivity : Activity() {
             return
         }
         Settings(this).setHeadAxes(AppState.deviceName, axes)
+        Settings(this).setUpright(AppState.deviceName, uprightPose?.let { GestureDetector.upOf(it) })
         GestureService.instance?.applySettings()
         beep(ToneGenerator.TONE_PROP_ACK)
         done = true; ui.refresh()

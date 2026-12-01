@@ -212,8 +212,17 @@ class Settings(ctx: Context) {
         return Triple(doubleArrayOf(v[0], v[1], v[2]), doubleArrayOf(v[3], v[4], v[5]), doubleArrayOf(v[6], v[7], v[8]))
     }
 
+    /** "Up" in the earbud's frame with the head upright, recorded during calibration. */
+    fun upright(device: String): DoubleArray? =
+        p.getString("upright_$device", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 3 }?.toDoubleArray()
+
+    fun setUpright(device: String, up: DoubleArray?) {
+        if (up == null) p.edit().remove("upright_$device").apply()
+        else p.edit().putString("upright_$device", up.joinToString(",")).apply()
+    }
+
     fun setHeadAxes(device: String, axes: Triple<DoubleArray, DoubleArray, DoubleArray>?) {
-        if (axes == null) p.edit().remove("axes_$device").apply()
+        if (axes == null) p.edit().remove("axes_$device").remove("upright_$device").apply()
         else p.edit().putString("axes_$device", (axes.first + axes.second + axes.third).joinToString(",")).apply()
     }
 

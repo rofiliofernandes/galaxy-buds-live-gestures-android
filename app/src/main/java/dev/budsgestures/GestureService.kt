@@ -159,6 +159,7 @@ class GestureService : Service(), BudsLink.Listener {
         detector.setHangUpSeconds(settings.hangUpSeconds)
         axesFor = AppState.deviceName
         detector.setHeadAxes(settings.headAxes(axesFor))
+        detector.setUpright(settings.upright(axesFor))
     }
 
     private var axesFor = ""
@@ -189,16 +190,18 @@ class GestureService : Service(), BudsLink.Listener {
     // During real calls: how much head-tracking data arrives and how far you tilted, every 3 s
     private var callSamples = 0
     private var callPeakTilt = 0.0
+    private var callPeakAbs = -9.0
     private var callLogMs = 0L
 
     private fun callDiagnostics() {
         callSamples++
         callPeakTilt = maxOf(callPeakTilt, detector.tiltAngle)
+        if (!detector.absTilt.isNaN()) callPeakAbs = maxOf(callPeakAbs, detector.absTilt)
         val ms = ms0()
         if (ms - callLogMs >= 3000) {
-            AppState.detail("In call: %.0f head-tracking samples/s · biggest left tilt %.2f (needs 0.30)%s".format(
-                callSamples * 1000.0 / (ms - callLogMs), callPeakTilt, if (detector.drifting) " · sensor drifting" else ""))
-            callSamples = 0; callPeakTilt = 0.0; callLogMs = ms
+            AppState.detail("In call: %.0f head-tracking samples/s · biggest left tilt %.2f (needs 0.20), from upright %.2f (needs 0.10)%s".format(
+                callSamples * 1000.0 / (ms - callLogMs), callPeakTilt, callPeakAbs, if (detector.drifting) " · sensor drifting" else ""))
+            callSamples = 0; callPeakTilt = 0.0; callPeakAbs = -9.0; callLogMs = ms
         }
     }
     private var wasDrifting = false
