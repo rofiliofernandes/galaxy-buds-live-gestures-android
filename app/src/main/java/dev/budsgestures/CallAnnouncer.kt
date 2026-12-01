@@ -46,6 +46,13 @@ class CallAnnouncer(ctx: Context) {
         main.postDelayed(repeat, 6000)
     }
 
+    /** Say something once (not repeated). Doesn't interrupt a caller announcement. */
+    fun say(text: String) {
+        if (lastText != null) return
+        AppState.log("Saying: \"$text\"")
+        speak(text)
+    }
+
     fun stop() {
         lastText = null
         main.removeCallbacks(repeat)

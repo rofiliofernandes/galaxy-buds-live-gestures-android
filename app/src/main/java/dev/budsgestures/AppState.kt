@@ -148,6 +148,21 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("holdDeclines", v).apply()
 
     /** In a call: tilt head left (hold) -> beep -> nod = hang up */
+    /** Say in the buds when head gestures stop / start working again. */
+    var speakStatus: Boolean
+        get() = p.getBoolean("speakStatus", true)
+        set(v) = p.edit().putBoolean("speakStatus", v).apply()
+
+    /** During calls, switch touch & hold to "Other" so holding ends (or declines) the call. */
+    var holdEndsCalls: Boolean
+        get() = p.getBoolean("holdEndsCalls", true)
+        set(v) = p.edit().putBoolean("holdEndsCalls", v).apply()
+
+    /** Touch & hold options to put back after a call ("left,right"), or null. */
+    var touchToRestore: String?
+        get() = p.getString("touchToRestore", null)
+        set(v) = p.edit().putString("touchToRestore", v).apply()
+
     /** Say who's calling in the buds when a call rings. */
     var announceCalls: Boolean
         get() = p.getBoolean("announceCalls", true)

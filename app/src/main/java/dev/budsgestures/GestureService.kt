@@ -79,6 +79,7 @@ class GestureService : Service(), BudsLink.Listener {
         AppState.detail("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), app ${
             try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" } }")
         onCallChanged(AppState.callState, AppState.callApp)
+        main.postDelayed(healthCheck, 10_000)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -93,6 +94,7 @@ class GestureService : Service(), BudsLink.Listener {
         announcer?.release()
         AppState.removeListener(widgetUpdater)
         main.removeCallbacks(stopIfStillDisconnected)
+        main.removeCallbacks(healthCheck)
         instance = null
         AppState.serviceRunning = false
         AppState.connection = "Not running"
@@ -239,6 +241,71 @@ class GestureService : Service(), BudsLink.Listener {
     // ---------------------------------------------------- call state (main thread)
 
     private var announcer: CallAnnouncer? = null
+    private fun speaker() = announcer ?: CallAnnouncer(this).also { announcer = it }
+
+    // ---------------------------------------------------- touch & hold during calls
+
+    /** In a call, touch & hold is switched to "Other" so the app hears it and can end the call;
+     *  afterwards the buds' own setting (e.g. Volume) is put back. */
+    private fun updateHoldForCall(state: CallState) {
+        if (!Buds.connected) return
+        val restore = settings.touchToRestore
+        if (state != CallState.IDLE && settings.holdEndsCalls) {
+            if (restore == null && Buds.touchL != BudsProtocol.TOUCH_OTHER_L) {
+                val was = Buds.touchL
+                settings.touchToRestore = "${Buds.touchL},${Buds.touchR}"
+                if (link.setTouchOptions(BudsProtocol.TOUCH_OTHER_L, BudsProtocol.TOUCH_OTHER_R))
+                    AppState.detail("Call: touch & hold now ends the call (was ${Buds.touchLabel(was)})")
+                else settings.touchToRestore = null
+            }
+        } else if (state == CallState.IDLE && restore != null) {
+            val (l, r) = restore.split(",").map { it.toIntOrNull() ?: BudsProtocol.TOUCH_VOLUME }
+            if (link.setTouchOptions(l, r)) {
+                settings.touchToRestore = null
+                AppState.detail("Call ended: touch & hold back to ${Buds.touchLabel(l)}")
+            }
+        }
+    }
+
+    // ---------------------------------------------------- "are gestures working?" check
+
+    private var downSince = 0L
+    private var saidDown = false
+    private var lastSaidDownMs = 0L
+    private val healthCheck = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, 2000)
+            val btConnected = BudsConnectReceiver.budsConnectedNow(this@GestureService)
+            val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+            val reason = when {
+                !settings.gesturesOn || !btConnected -> null      // switched off, or buds really gone
+                !Buds.connected -> "the app lost the buds' settings channel"
+                !wearing -> null
+                link.msSinceData > 5000 -> "the buds stopped sending head movement"
+                detector.drifting -> "the buds' motion sensor is spinning"
+                else -> null
+            }
+            val t = SystemClock.elapsedRealtime()
+            if (reason == null) {
+                if (saidDown && settings.speakStatus) speaker().say("Head gestures are back")
+                if (saidDown) { AppState.log("Head gestures working again"); updateNotification("Head gestures working") }
+                downSince = 0; saidDown = false
+                // a call ended while the buds were away: put touch & hold back now
+                if (AppState.callState == CallState.IDLE && settings.touchToRestore != null) updateHoldForCall(CallState.IDLE)
+                return
+            }
+            if (downSince == 0L) downSince = t
+            if (!saidDown && t - downSince > 8000) {
+                saidDown = true
+                AppState.log("Head gestures not working – $reason")
+                updateNotification("Head gestures not working – $reason")
+                if (settings.speakStatus && t - lastSaidDownMs > 180_000) {
+                    lastSaidDownMs = t
+                    speaker().say("Head gestures paused")
+                }
+            }
+        }
+    }
     private var lastCallState = CallState.IDLE
 
     fun onCallChanged(state: CallState, app: String?) {
@@ -249,8 +316,7 @@ class GestureService : Service(), BudsLink.Listener {
                 // the notification may arrive a moment after the phone starts ringing
                 main.postDelayed({
                     if (AppState.callState == CallState.RINGING)
-                        (announcer ?: CallAnnouncer(this).also { announcer = it })
-                            .announce(l?.ringingCaller, AppState.callApp?.let { l?.appLabel(it) })
+                        speaker().announce(l?.ringingCaller, AppState.callApp?.let { l?.appLabel(it) })
                 }, 700)
             }
         }
@@ -261,8 +327,8 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.detail("In a call: tilt hang-up ${if (settings.tiltHangUp) "on" else "OFF"}, " +
                 "test mode ${if (settings.testMode) "ON (won't really hang up)" else "off"}, head gestures ${if (settings.gesturesOn) "on" else "OFF"}")
         }
-        val appCall = state != CallState.IDLE && app != null && !isPhoneApp(app)
-        if (appCall && settings.tapControls) startTapCatcher() else stopTapCatcher()
+        stopTapCatcher()
+        updateHoldForCall(state)
     }
 
     // ---------------------------------------------------- BudsLink events (background thread)
@@ -456,10 +522,14 @@ class GestureService : Service(), BudsLink.Listener {
         }
         AppState.detail("Touch & hold signal from $sideName bud")
         val state = AppState.callState
-        val appCall = AppState.callApp?.let { !isPhoneApp(it) } ?: false
-        if (state == CallState.RINGING && appCall && settings.holdDeclines) {
+        if (state == CallState.RINGING && settings.holdDeclines) {
             if (settings.testMode) { AppState.log("Touch & hold ($sideName) – would decline (test mode)"); return }
             val res = CallNotificationListener.instance?.decline() ?: "Couldn't decline (notification access off)"
+            AppState.log("Touch & hold → $res"); updateNotification(res); return
+        }
+        if (state == CallState.IN_CALL && settings.holdEndsCalls) {
+            if (settings.testMode) { AppState.log("Touch & hold ($sideName) – would hang up (test mode)"); return }
+            val res = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
             AppState.log("Touch & hold → $res"); updateNotification(res); return
         }
         val action = if (sideName == "left") settings.leftHold else settings.rightHold
