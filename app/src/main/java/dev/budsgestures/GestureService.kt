@@ -335,6 +335,7 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
+    override fun onTouchSignal() { detector.touched() }
 
     // ---------------------------------------------------- head gestures (main thread)
 

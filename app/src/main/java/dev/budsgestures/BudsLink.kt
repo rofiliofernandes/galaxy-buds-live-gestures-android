@@ -24,6 +24,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         fun onQuaternion(q: FloatArray)
         fun onWearChanged()
         fun onTouchAndHold(side: String)
+        /** The buds reported a touch (message 45) – the bud may have moved in the ear. */
+        fun onTouchSignal()
     }
 
     companion object {
@@ -248,7 +250,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             val now = SystemClock.elapsedRealtime()
             val gap = if (lastTouchMs == 0L || now - lastTouchMs > 5000) "first" else "+${now - lastTouchMs} ms"
             lastTouchMs = now
-            AppState.log("Touch signal ${m.id} ($gap): " + m.payload.joinToString(" ") { "%02x".format(it.toInt() and 0xFF) })
+            AppState.detail("Touch signal ${m.id} ($gap): " + m.payload.joinToString(" ") { "%02x".format(it.toInt() and 0xFF) })
+            if (m.id == 45) listener.onTouchSignal()
         }
         when (m.id) {
             BudsProtocol.SPATIAL_AUDIO_DATA -> {
