@@ -186,6 +186,14 @@ class CalibrateActivity : Activity() {
         fun biggest(k: Int) = recorded[k].orEmpty().maxOfOrNull { kotlin.math.sqrt(it[0] * it[0] + it[1] * it[1] + it[2] * it[2]) } ?: 0.0
         AppState.detail("Calibration movement: turn %.2f rad (%d samples), nod %.2f (%d), tilt %.2f (%d)".format(
             biggest(1), recorded[1]?.size ?: 0, biggest(3), recorded[3]?.size ?: 0, biggest(5), recorded[5]?.size ?: 0))
+        if ((0..5).sumOf { recorded[it]?.size ?: 0 } == 0) {
+            beep(ToneGenerator.TONE_PROP_NACK)
+            title.text = "No data from the buds"
+            body.text = "The buds didn't send any head movement, so nothing could be measured.\n\n" +
+                "Put both buds in the case, close the lid for 10 seconds, put them back in, wait until the app says Connected, then try again."
+            AppState.log("Head calibration failed – the buds sent no head-tracking data")
+            return
+        }
         val stillMoved = listOf(0, 2, 4).maxOf { biggest(it) }
         AppState.detail("Calibration: biggest movement while keeping still %.2f rad".format(stillMoved))
         if (sawDrift || stillMoved > 0.35) {
