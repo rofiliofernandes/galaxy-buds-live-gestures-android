@@ -35,6 +35,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     private val adapter: BluetoothAdapter? =
         (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     @Volatile private var a2dp: BluetoothProfile? = null
+    @Volatile private var headset: BluetoothProfile? = null
+    private var loggedWaiting = false
     @Volatile private var running = false
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var out: OutputStream? = null
@@ -57,6 +59,10 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) { a2dp = proxy }
             override fun onServiceDisconnected(profile: Int) { a2dp = null }
         }, BluetoothProfile.A2DP)
+        adapter?.getProfileProxy(ctx, object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) { headset = proxy }
+            override fun onServiceDisconnected(profile: Int) { headset = null }
+        }, BluetoothProfile.HEADSET)
         thread = Thread({ loop() }, "BudsLink").also { it.start() }
     }
 
@@ -66,7 +72,12 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         thread?.interrupt()
         a2dp?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
         a2dp = null
+        headset?.let { adapter?.closeProfileProxy(BluetoothProfile.HEADSET, it) }
+        headset = null
     }
+
+    /** Milliseconds since the last head-tracking sample (very large if none yet). */
+    val msSinceData: Long get() = SystemClock.elapsedRealtime() - lastGrvMs
 
     /** Sets touch & hold on both buds: Other (for hang-up) or noise control. */
     fun setTouchAndHoldOther(enable: Boolean): Boolean =
@@ -124,7 +135,10 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     // ------------------------------------------------------------------
 
     private fun connectedBuds(): BluetoothDevice? {
-        val devices = (a2dp as? BluetoothA2dp)?.connectedDevices ?: return null
+        // The music connection can drop while the call connection stays up (seen in a log:
+        // the app waited for minutes while the buds were still connected), so check both.
+        val devices = ((a2dp as? BluetoothA2dp)?.connectedDevices.orEmpty()) +
+            ((headset as? android.bluetooth.BluetoothHeadset)?.connectedDevices.orEmpty())
         return devices.firstOrNull { (it.name ?: "").contains("Buds", ignoreCase = true) }
     }
 
@@ -133,7 +147,11 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             try {
                 if (adapter?.isEnabled != true) { status("Bluetooth is off"); sleep(3000); continue }
                 val device = connectedBuds()
-                if (device == null) { status("Waiting for Galaxy Buds to connect…"); sleep(3000); continue }
+                if (device == null) {
+                    if (!loggedWaiting) { loggedWaiting = true; AppState.log("Waiting for the buds to connect over Bluetooth…") }
+                    status("Waiting for Galaxy Buds to connect…"); sleep(3000); continue
+                }
+                loggedWaiting = false
                 session(device)
             } catch (e: InterruptedException) {
                 return
