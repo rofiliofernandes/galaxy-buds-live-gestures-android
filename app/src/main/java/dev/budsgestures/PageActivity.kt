@@ -189,6 +189,8 @@ class PageActivity : Activity() {
                 settings.gesturesOn = it
             },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
+            ui.switchRow("Say who's calling", "Announces the caller in your buds – phone and WhatsApp calls",
+                get = { settings.announceCalls }) { settings.announceCalls = it },
             ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – then the call ends. Straighten up to cancel.",
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
             ui.segmented("Hold the tilt for", null, listOf("1 s", "2 s", "3 s"),
