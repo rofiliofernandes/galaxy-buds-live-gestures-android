@@ -148,6 +148,11 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("holdDeclines", v).apply()
 
     /** In a call: tilt head left (hold) -> beep -> nod = hang up */
+    /** Say who's calling in the buds when a call rings. */
+    var announceCalls: Boolean
+        get() = p.getBoolean("announceCalls", true)
+        set(v) = p.edit().putBoolean("announceCalls", v).apply()
+
     var tiltHangUp: Boolean
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()

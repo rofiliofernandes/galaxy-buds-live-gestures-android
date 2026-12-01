@@ -37,6 +37,10 @@ class CallNotificationListener : NotificationListenerService() {
         }
     }
 
+    /** Who is calling, from the ringing call's notification (null if unknown). */
+    @Volatile var ringingCaller: String? = null
+        private set
+
     private class CallButtons(val pkg: String, val answer: PendingIntent?, val decline: PendingIntent?, val hangUp: PendingIntent?)
 
     @Volatile private var ringing: CallButtons? = null
@@ -57,6 +61,7 @@ class CallNotificationListener : NotificationListenerService() {
     private fun refresh() {
         val list = try { activeNotifications } catch (e: Exception) { null } ?: return
         var newRinging: CallButtons? = null
+        var newCaller: String? = null
         var newOngoing: CallButtons? = null
         val seen = StringBuilder()
         for (sbn in list) {
@@ -74,10 +79,15 @@ class CallNotificationListener : NotificationListenerService() {
                 CallButton.HANG_UP -> hangUp = a.actionIntent
                 CallButton.OTHER -> {}
             }
-            if (answer != null) newRinging = CallButtons(sbn.packageName, answer, decline ?: hangUp, null)
+            if (answer != null) {
+                newRinging = CallButtons(sbn.packageName, answer, decline ?: hangUp, null)
+                newCaller = CallAnnouncer.callerFrom(n.extras?.getCharSequence(Notification.EXTRA_TITLE),
+                    n.extras?.getCharSequence(Notification.EXTRA_TEXT))
+            }
             else if (hangUp != null || decline != null) newOngoing = CallButtons(sbn.packageName, null, null, hangUp ?: decline)
         }
         ringing = newRinging
+        ringingCaller = newCaller
         ongoing = newOngoing
         // Log the call notifications' buttons whenever they change, so a call app whose
         // buttons we don't recognise shows up in the log.
@@ -98,7 +108,7 @@ class CallNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun appLabel(pkg: String) = when {
+    fun appLabel(pkg: String) = when {
         pkg.contains("whatsapp") -> "WhatsApp"
         pkg.contains("incallui") || pkg.contains("dialer") || pkg.contains("telecom") -> "Phone"
         else -> pkg

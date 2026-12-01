@@ -90,6 +90,7 @@ class GestureService : Service(), BudsLink.Listener {
         link.stop()
         stopTapCatcher()
         tone?.release()
+        announcer?.release()
         AppState.removeListener(widgetUpdater)
         main.removeCallbacks(stopIfStillDisconnected)
         instance = null
@@ -237,7 +238,24 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- call state (main thread)
 
+    private var announcer: CallAnnouncer? = null
+    private var lastCallState = CallState.IDLE
+
     fun onCallChanged(state: CallState, app: String?) {
+        if (state == CallState.RINGING && lastCallState != CallState.RINGING && settings.announceCalls) {
+            val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+            if (wearing) {
+                val l = CallNotificationListener.instance
+                // the notification may arrive a moment after the phone starts ringing
+                main.postDelayed({
+                    if (AppState.callState == CallState.RINGING)
+                        (announcer ?: CallAnnouncer(this).also { announcer = it })
+                            .announce(l?.ringingCaller, AppState.callApp?.let { l?.appLabel(it) })
+                }, 700)
+            }
+        }
+        if (state != CallState.RINGING) announcer?.stop()
+        lastCallState = state
         if (state == CallState.IN_CALL) {
             callSamples = 0; callPeakTilt = 0.0; callLogMs = ms0()
             AppState.detail("In a call: tilt hang-up ${if (settings.tiltHangUp) "on" else "OFF"}, " +
