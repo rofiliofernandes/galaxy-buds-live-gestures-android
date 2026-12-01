@@ -34,7 +34,11 @@ class CallAnnouncer(ctx: Context) {
     fun announce(caller: String?, app: String?) {
         val who = caller?.takeIf { it.isNotBlank() }
         val via = if (app == null || app == "Phone") "" else ", on $app"
-        val text = if (who != null) "Call from $who$via" else "Incoming call$via"
+        val text = when {
+            who == null -> "Incoming call$via"
+            isNumber(who) -> "Unknown caller$via"      // not saved in contacts
+            else -> "Call from $who$via"
+        }
         lastText = text
         AppState.log("Announcing: \"$text\"")
         speak(text)
@@ -58,6 +62,9 @@ class CallAnnouncer(ctx: Context) {
     fun release() { stop(); tts.shutdown() }
 
     companion object {
+        /** A bare phone number (the caller isn't a saved contact). */
+        fun isNumber(s: String) = s.count { it.isDigit() } >= 3 && s.all { it.isDigit() || it in "+-() .\u00a0\u202a\u202c" }
+
         /** The caller from a call notification's title / text (some dialers put "Incoming call" in the title). */
         fun callerFrom(title: CharSequence?, text: CharSequence?): String? {
             fun generic(s: String) = s.isBlank() || s.contains("incoming", ignoreCase = true) ||
