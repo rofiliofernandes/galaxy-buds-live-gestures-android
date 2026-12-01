@@ -502,4 +502,53 @@ class LogicTest {
 
     @Test fun withoutCalibrationTiltStillHangsUp() =
         assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, upright = false, tilt = { hold(it, 3.0, 7.0, 0.27) }))
+
+    @Test fun touchingABudCancelsTheTilt() {
+        // a tilt starts, then the bud is touched (pushed in the ear): no hang-up
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < 10.0) {
+            val t = i / 50.0
+            if (i == 50 * 4 + 25) det.touched()   // after the first beep
+            val q = pose(0.0, 0.0, hold(t, 3.0, 8.0, 0.3))
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+            i++
+        }
+        assertEquals(listOf(TICK, CANCEL), out)
+    }
+
+    @Test fun budPushedToATiltedPositionDoesNotHangUp() {
+        // touching the bud turns it 0.3 rad in the ear and it stays there
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < 12.0) {
+            val t = i / 50.0
+            if (i == 50 * 3) det.touched()
+            val q = pose(0.0, 0.0, ramp(t, 3.0, 0.3, 0.0, 0.3))
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+            i++
+        }
+        assertEquals(emptyList<Any>(), out)
+    }
+
+    @Test fun wrongRestingPoseAfterSpinDoesNotHangUp() {
+        // the sensor spins, then settles 1.6 rad away from where it stopped (as in the log)
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < 30.0) {
+            val t = i / 50.0
+            val q = when {
+                t < 2.0 -> pose(0.0, 0.0, 0.0)
+                t < 12.0 -> pose(2.0 * (t - 2.0), 0.0, 0.0)           // spinning round the vertical
+                t < 12.5 -> pose(20.0, 0.0, 1.6 * (t - 12.0) / 0.5)  // jumps back afterwards
+                else -> pose(20.0, 0.0, 1.6)
+            }
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+            i++
+        }
+        assertEquals(emptyList<Any>(), out)
+    }
 }

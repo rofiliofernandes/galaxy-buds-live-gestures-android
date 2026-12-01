@@ -182,6 +182,13 @@ class GestureDetector(
         return -atan2(dot(c, l), dot(ref, now))
     }
 
+    private var settleUntil = 0.0
+    @Volatile private var touchPending = false
+    private var cancelPending = false
+
+    /** The buds reported a touch: the bud may have moved in the ear. */
+    fun touched() { touchPending = true }
+
     private var uprightUp: DoubleArray? = null
     private var learnedUp: DoubleArray? = null
     private var holdingTiltNow = false
@@ -258,11 +265,28 @@ class GestureDetector(
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
             tiltSince = Double.NaN; ticks = 0; lastUntilted = Double.NEGATIVE_INFINITY
-            driftBlockedUntil = t + 1.0
+            settleUntil = t + 3.0   // the sensor jumps about for a moment after a spin
             return null
         }
 
         if (fastBase == null) { fastBase = q; slowBase = q; prevQ = q; return null }
+
+        // Touching a bud (or the sensor just after a spin) moves the bud itself, which looks
+        // like a head tilt – a call was hung up 2 s after adjusting a bud. Cancel any tilt in
+        // progress and take the new position as the resting pose once it has settled.
+        if (touchPending) {
+            touchPending = false
+            if (ticks > 0) cancelPending = true
+            settleUntil = maxOf(settleUntil, t + 1.0)
+        }
+        if (t < settleUntil) {
+            fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
+            nod.reset(); shake.reset()
+            nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
+            tiltSince = Double.NaN; ticks = 0; lastUntilted = t
+            if (cancelPending) { cancelPending = false; return Gesture.TILT_CANCEL }
+            return null
+        }
 
         // Angular speed (rad/s). The buds' samples jitter by ~1° from one to the next (they seem
         // to alternate between two slightly different readings), which at 50 samples/s looks
@@ -295,6 +319,11 @@ class GestureDetector(
         nod.update(t, dot(r, nodAxis), window)
         shake.update(t, dot(r, upAxis), window)
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
+        if (abs(tiltAngle) > maxTilt && tiltSince.isNaN() && mode == Mode.IN_CALL) {
+            // Not a head tilt: the resting pose is wrong (seen after the sensor spun – it read
+            // a 90° tilt that took a minute to fade). Start again from here.
+            slowBase = q; tiltAngle = 0.0
+        }
         tiltNow = dot(r, tiltAxis)
         absTilt = absoluteTilt(q)
 
@@ -332,7 +361,7 @@ class GestureDetector(
         if (tiltAngle < tiltThreshold * 0.4) lastUntilted = t
 
         // Rolling onto your side turns the head ~90° – far more than a tilt toward the shoulder.
-        if (tiltAngle > maxTilt) {
+        if (tiltAngle > maxTilt || (!absTilt.isNaN() && abs(absTilt) > maxTilt)) {
             val hadTicks = ticks > 0
             tiltSince = Double.NaN; ticks = 0
             lastUntilted = Double.NEGATIVE_INFINITY   // must come back to upright before it can start again
