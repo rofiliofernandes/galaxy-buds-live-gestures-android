@@ -192,9 +192,17 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                     send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_KEEPALIVE))
                     if (AppState.homeVisible && SystemClock.elapsedRealtime() - lastDetailsMs > 12_000) requestBatteryDetails()
                     if (SystemClock.elapsedRealtime() - lastGrvMs > 3000) {
-                        AppState.detail("No head-tracking data for 3 s – asking the buds again")
-                        attachSensor()
-                    }
+                        noDataRetries++
+                        // Every 5th try (~10 s) restart the sensor completely: after the buds
+                        // reconnected, plain re-requests were ignored for minutes.
+                        if (noDataRetries % 5 == 0) {
+                            AppState.detail("Still no head-tracking data – restarting the buds' motion sensor")
+                            restartSensor()
+                        } else {
+                            if (noDataRetries == 1) AppState.detail("No head-tracking data for 3 s – asking the buds again")
+                            attachSensor()
+                        }
+                    } else noDataRetries = 0
                 }
             } catch (_: InterruptedException) {}
         }, "BudsKeepAlive").also { it.start() }
@@ -232,6 +240,15 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         requestBatteryDetails()
     }
 
+    private var noDataRetries = 0
+
+    private fun restartSensor() {
+        send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_DETACH))
+        send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
+        try { Thread.sleep(600) } catch (_: InterruptedException) { return }
+        attachSensor()
+    }
+
     private fun attachSensor() {
         send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 1))
         send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_ATTACH))
@@ -263,7 +280,14 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                         listener.onQuaternion(it)
                     }
                     BudsProtocol.DATA_WEAR_ON, BudsProtocol.DATA_WEAR_OFF -> listener.onWearChanged()
+                    BudsProtocol.DATA_SENSOR_STUCK -> AppState.log("The buds report their motion sensor is stuck")
+                    else -> AppState.detail("Head-tracking event ${m.payload[0].toInt() and 0xFF}")
                 }
+            }
+            BudsProtocol.SPATIAL_AUDIO_CONTROL -> when (m.payload.firstOrNull()?.toInt()?.and(0xFF)) {
+                BudsProtocol.SPATIAL_ATTACH_OK -> AppState.detail("Buds started head tracking")
+                BudsProtocol.SPATIAL_DETACH_OK -> AppState.detail("Buds stopped head tracking")
+                else -> {}
             }
             BudsProtocol.SET_TOUCHPAD_OTHER_OPTION -> {
                 val b = if (m.payload.isNotEmpty()) m.payload[0].toInt() and 0xFF else 0

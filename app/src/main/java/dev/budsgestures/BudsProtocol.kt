@@ -47,11 +47,14 @@ object BudsProtocol {
     const val SPATIAL_ATTACH = 0
     const val SPATIAL_DETACH = 1
     const val SPATIAL_KEEPALIVE = 4
+    const val SPATIAL_ATTACH_OK = 2
+    const val SPATIAL_DETACH_OK = 3
 
     // SPATIAL_AUDIO_DATA event ids
     const val DATA_GRV = 32      // head orientation quaternion
     const val DATA_WEAR_ON = 33
     const val DATA_WEAR_OFF = 34
+    const val DATA_SENSOR_STUCK = 36
 
     // Buds Live touch & hold option bytes
     const val TOUCH_VOICE_ASSISTANT = 1
