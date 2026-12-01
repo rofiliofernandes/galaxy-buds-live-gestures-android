@@ -3,6 +3,7 @@ package dev.budsgestures
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.min
+import kotlin.math.atan2
 import kotlin.math.sqrt
 
 /**
@@ -81,6 +82,13 @@ class GestureDetector(
         }
 
         fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+        /** World up (the buds' gravity-based y axis) in the earbud's frame, for orientation q (w, x, y, z). */
+        fun upOf(q: DoubleArray): DoubleArray {
+            val (w, x, y, z) = q.toList()
+            // R(q)ᵀ · (0, 1, 0): the second row of the rotation matrix
+            return norm(doubleArrayOf(2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)))
+        }
         fun norm(v: DoubleArray): DoubleArray { val n = sqrt(dot(v, v)); return DoubleArray(3) { v[it] / n } }
     }
 
@@ -151,6 +159,37 @@ class GestureDetector(
     private var prevQ: DoubleArray? = null
     private var speed = 0.0
     private val history = ArrayDeque<Pair<Double, DoubleArray>>()
+    /** Left tilt measured from truly upright, using gravity (NaN when "upright" isn't known).
+     *  The tilt above is measured from the resting pose, which follows your posture – so after
+     *  leaning right for a while, straightening up looked like a left tilt and hung up. */
+    var absTilt = Double.NaN
+        private set
+
+    private fun absoluteTilt(q: DoubleArray): Double {
+        val nowUp = upInBud(q)
+        // Without a calibrated upright pose, learn your usual posture slowly (over about five
+        // minutes), and not while you're holding a tilt.
+        learnedUp = learnedUp?.let { if (holdingTiltNow) it else norm(DoubleArray(3) { k -> it[k] + (nowUp[k] - it[k]) * min(1.0, lastDt / 300.0) }) } ?: nowUp
+        val refUp = uprightUp ?: learnedUp!!
+        // Only the part of the rotation around the tilt axis counts (looking up/down, or the
+        // neck's turn axis leaning forward, doesn't), so project both onto the plane across it.
+        val l = norm(tiltAxis)
+        fun flat(v: DoubleArray) = dot(v, l).let { k -> DoubleArray(3) { v[it] - k * l[it] } }
+        val ref = flat(refUp); val now = flat(nowUp)
+        // tilting the head left by θ about the tilt axis turns "up" (seen from the bud) by −θ
+        // (raw cross product – the shared cross() normalises, which would lose the angle)
+        val c = doubleArrayOf(ref[1] * now[2] - ref[2] * now[1], ref[2] * now[0] - ref[0] * now[2], ref[0] * now[1] - ref[1] * now[0])
+        return -atan2(dot(c, l), dot(ref, now))
+    }
+
+    private var uprightUp: DoubleArray? = null
+    private var learnedUp: DoubleArray? = null
+    private var holdingTiltNow = false
+    private var lastDt = 0.0
+
+    /** "Up" in the earbud's frame while the head was upright (recorded during calibration). */
+    fun setUpright(up: DoubleArray?) { uprightUp = up }
+
     private var tiltNow = 0.0     // tilt relative to the quick resting pose (like nod / turn)
 
     private var tiltSince = Double.NaN
@@ -239,6 +278,7 @@ class GestureDetector(
         // from must stay put – otherwise it creeps towards the tilt, so the tilt builds up
         // slowly and then fades while you hold it, and gets cancelled (seen in a real call).
         val holdingTilt = !tiltSince.isNaN() || abs(tiltAngle) > tiltThreshold * 0.4
+        holdingTiltNow = holdingTilt; lastDt = dt
         if (speed < 0.35) {
             fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
             slowBase = toward(slowBase!!, q, min(1.0, dt / (if (holdingTilt) 60.0 else 8.0)))
@@ -256,6 +296,7 @@ class GestureDetector(
         shake.update(t, dot(r, upAxis), window)
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
         tiltNow = dot(r, tiltAxis)
+        absTilt = absoluteTilt(q)
 
         // A drift that's building up but not confirmed yet: don't trust anything either
         if (driftAmount > DRIFT_STOP) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
@@ -301,12 +342,12 @@ class GestureDetector(
         if (tiltSince.isNaN()) {
             // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
             // you've been in for a while).
-            if (tiltAngle > tiltThreshold && t - lastUntilted <= startWindow) { tiltSince = t; ticks = 0 }
+            if (tiltAngle > tiltThreshold && t - lastUntilted <= startWindow && leftOfUpright(0.5)) { tiltSince = t; ticks = 0 }
             return null
         }
 
         // Straightened up (generous tolerance: a head held tilted for a few seconds sags a bit)
-        if (tiltAngle < tiltThreshold * 0.5) {
+        if (tiltAngle < tiltThreshold * 0.5 || !leftOfUpright(0.3)) {
             val hadTicks = ticks > 0
             tiltSince = Double.NaN; ticks = 0
             return if (hadTicks) Gesture.TILT_CANCEL else null
@@ -324,6 +365,9 @@ class GestureDetector(
         }
         return null
     }
+
+    /** The head is really tilted left of upright (not just less tilted to the right). */
+    private fun leftOfUpright(fraction: Double) = absTilt.isNaN() || absTilt > tiltThreshold * fraction
 
     private fun fire(t: Double, g: Gesture): Gesture {
         nod.reset(); shake.reset()

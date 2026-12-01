@@ -80,6 +80,7 @@ class LogicTest {
                     turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }
     ): List<GestureDetector.Gesture> {
         val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
+        det.setUpright(GestureDetector.upOf(base))
         var i = 0
         while (i / 20.0 < dur) {
             val t = i / 20.0
@@ -405,9 +406,11 @@ class LogicTest {
 
     /** Like [run], but every other sample is ~1° off (the buds alternate between two readings). */
     private fun runJittery(dur: Double, mode: GestureDetector.Mode,
-                           turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }
+                           turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 },
+                           upright: Boolean = true
     ): List<GestureDetector.Gesture> {
         val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
+        if (upright) det.setUpright(GestureDetector.upOf(base))
         var i = 0
         while (i / 50.0 < dur) {
             val t = i / 50.0
@@ -481,4 +484,22 @@ class LogicTest {
 
     @Test fun headResting7DegreesDoesNotHangUp() =
         assertEquals(emptyList<Any>(), runJittery(12.0, C, tilt = { hold(it, 2.0, 11.0, 0.12) }))
+
+    @Test fun straighteningUpAfterLeaningRightDoesNotHangUp() =
+        // lean right ~14° for 20 s (the app gets used to it), then come back to upright: relative
+        // to the lean that looks like a left tilt, but the head is only upright again
+        assertEquals(emptyList<Any>(), runJittery(75.0, C, tilt = { t -> if (t < 66.0) stepLean(t) else ramp(t, 66.0, 0.4, stepLean(66.0), 0.0) }))
+
+    // leaning right a little more every 15 s: 4°, 8°, 12°, 16°
+    private fun stepLean(t: Double) = (0 until 4).sumOf { k -> ramp(t, 2.0 + 15.0 * k, 0.5, 0.0, -0.07) }
+
+    @Test fun leaningRightThenRealLeftTiltHangsUp() =
+        // after the same lean, a real tilt to the left of upright still works
+        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(76.0, C, tilt = { t -> if (t < 66.0) stepLean(t) else ramp(t, 66.0, 0.6, stepLean(66.0), 0.25) }))
+
+    @Test fun withoutCalibrationStraighteningUpStillDoesNotHangUp() =
+        assertEquals(emptyList<Any>(), runJittery(75.0, C, upright = false, tilt = { t -> if (t < 66.0) stepLean(t) else ramp(t, 66.0, 0.4, stepLean(66.0), 0.0) }))
+
+    @Test fun withoutCalibrationTiltStillHangsUp() =
+        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, upright = false, tilt = { hold(it, 3.0, 7.0, 0.27) }))
 }
