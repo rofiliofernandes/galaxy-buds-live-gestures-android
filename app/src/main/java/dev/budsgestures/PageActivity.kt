@@ -142,17 +142,15 @@ class PageActivity : Activity() {
             ui.actionRow("Right hold", sub = { settings.rightHold.label }) {
                 ui.pick("Right hold", actions.map { it.label }, actions.indexOf(settings.rightHold)) { settings.rightHold = actions[it] }
             },
-            ui.switchRow("Hold to decline app calls", "Decline a ringing WhatsApp / app call", get = { settings.holdDeclines }) { settings.holdDeclines = it },
+            ui.switchRow("Hold to decline calls", "Decline a ringing phone or WhatsApp call", get = { settings.holdDeclines }) { settings.holdDeclines = it },
         ))
         root.addView(ui.note("\"Open assistant\" needs \"Display over other apps\" (the connect pop-up permission). " +
             "Don't hold both earbuds at once: holding both for about 3 s is Samsung's built-in gesture for pairing mode."))
 
-        root.addView(ui.sectionLabel("Calls from apps"))
+        root.addView(ui.sectionLabel("Calls"))
         root.addView(ui.card(
-            ui.switchRow("Double tap in app calls", "Answer or end WhatsApp & other app calls", get = { settings.tapControls }) {
-                settings.tapControls = it
-                GestureService.instance?.onCallChanged(AppState.callState, AppState.callApp)
-            },
+            ui.switchRow("Touch & hold ends calls", "During any call (phone or WhatsApp) touch & hold switches to ending the call, " +
+                "then goes back to your setting (e.g. Volume) afterwards", get = { settings.holdEndsCalls }) { settings.holdEndsCalls = it },
         ))
     }
 
@@ -189,6 +187,8 @@ class PageActivity : Activity() {
                 settings.gesturesOn = it
             },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
+            ui.switchRow("Tell me when gestures stop", "Says \"Head gestures paused\" in your buds if they stop working, and when they're back",
+                get = { settings.speakStatus }) { settings.speakStatus = it },
             ui.switchRow("Say who's calling", "Announces the caller in your buds – phone and WhatsApp calls",
                 get = { settings.announceCalls }) { settings.announceCalls = it },
             ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – then the call ends. Straighten up to cancel.",
