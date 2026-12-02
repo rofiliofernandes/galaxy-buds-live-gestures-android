@@ -207,6 +207,24 @@ class GestureService : Service(), BudsLink.Listener {
             callSamples = 0; callPeakTilt = 0.0; callPeakAbs = -9.0; callLogMs = ms
         }
     }
+    /** While a call rings: how big the nods / shakes were, so a missed answer can be explained. */
+    private var ringPeakNod = 0.0
+    private var ringPeakShake = 0.0
+    private var ringSamples = 0
+    private var ringLogMs = 0L
+    private fun ringDiagnostics() {
+        ringSamples++
+        ringPeakNod = maxOf(ringPeakNod, kotlin.math.abs(detector.nodDeviation))
+        ringPeakShake = maxOf(ringPeakShake, kotlin.math.abs(detector.shakeDeviation))
+        val ms = ms0()
+        if (ringLogMs == 0L) ringLogMs = ms
+        if (ms - ringLogMs >= 2000) {
+            AppState.detail("Ringing: %.0f samples/s · biggest nod %.2f (needs %.2f) · shake %.2f (needs %.2f)%s, axes %s".format(
+                ringSamples * 1000.0 / (ms - ringLogMs), ringPeakNod, detector.nodThreshold, ringPeakShake, detector.shakeThreshold,
+                if (detector.drifting) " · sensor drifting" else "", detector.axesSource))
+            ringSamples = 0; ringPeakNod = 0.0; ringPeakShake = 0.0; ringLogMs = ms
+        }
+    }
     private var wasDrifting = false
     val sensorDrifting get() = detector.drifting
     private var loggedAxes = false
@@ -250,7 +268,8 @@ class GestureService : Service(), BudsLink.Listener {
     private fun updateHoldForCall(state: CallState) {
         if (!Buds.connected) return
         val restore = settings.touchToRestore
-        if (state != CallState.IDLE && settings.holdEndsCalls) {
+        val wanted = settings.holdEndsCalls && (state == CallState.IN_CALL || (state == CallState.RINGING && settings.holdDeclines))
+        if (wanted) {
             if (restore == null && Buds.touchL != BudsProtocol.TOUCH_OTHER_L) {
                 val was = Buds.touchL
                 settings.touchToRestore = "${Buds.touchL},${Buds.touchR}"
@@ -258,7 +277,7 @@ class GestureService : Service(), BudsLink.Listener {
                     AppState.detail("Call: touch & hold now ends the call (was ${Buds.touchLabel(was)})")
                 else settings.touchToRestore = null
             }
-        } else if (state == CallState.IDLE && restore != null) {
+        } else if (!wanted && state != CallState.IN_CALL && restore != null) {
             val (l, r) = restore.split(",").map { it.toIntOrNull() ?: BudsProtocol.TOUCH_VOLUME }
             if (link.setTouchOptions(l, r)) {
                 settings.touchToRestore = null
@@ -321,6 +340,7 @@ class GestureService : Service(), BudsLink.Listener {
             }
         }
         if (state != CallState.RINGING) announcer?.stop()
+        if (state == CallState.RINGING && lastCallState != CallState.RINGING) { ringLogMs = 0L; ringPeakNod = 0.0; ringPeakShake = 0.0; ringSamples = 0 }
         lastCallState = state
         if (state == CallState.IN_CALL) {
             callSamples = 0; callPeakTilt = 0.0; callLogMs = ms0()
@@ -377,6 +397,7 @@ class GestureService : Service(), BudsLink.Listener {
         }
         if (AppState.practising) practicePeaks(mode)
         else if (AppState.callState == CallState.IN_CALL) callDiagnostics()
+        else if (AppState.callState == CallState.RINGING) ringDiagnostics()
         if (g != null) {
             AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f tilt %+.2f, axes ${detector.axesSource}".format(
                 detector.nodDeviation, detector.shakeDeviation, detector.tiltAngle))

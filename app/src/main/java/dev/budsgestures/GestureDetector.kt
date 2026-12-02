@@ -22,8 +22,8 @@ import kotlin.math.sqrt
  *                          TILT_HANGUP at 3 s, TILT_CANCEL if you straighten up early
  */
 class GestureDetector(
-    nodThreshold: Double = 0.18,     // ~10°
-    shakeThreshold: Double = 0.35,   // ~20°
+    val nodThreshold: Double = 0.18,     // ~10°
+    val shakeThreshold: Double = 0.35,   // ~20°
     private val tiltThreshold: Double = 0.20,   // ~11° – real calls showed people tilt less than when practising
     private var hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
     private val maxTilt: Double = 0.96,         // ~55°: beyond this it's rolling over (e.g. in bed), not a head tilt
