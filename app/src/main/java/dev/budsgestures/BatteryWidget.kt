@@ -36,7 +36,7 @@ class BatteryWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.widget_right, "${Buds.batteryR}%")
                 // "~" = last known (the case only reports with a bud inside)
                 v.setTextViewText(R.id.widget_case, case?.let { if (Buds.caseAvailableNow) "$it%" else "~$it%" } ?: "–")
-                v.setTextViewText(R.id.widget_status, if (Buds.anc) "Noise cancelling on" else "Connected")
+                v.setViewVisibility(R.id.widget_status, View.GONE)   // the ANC button already shows it
                 v.setViewVisibility(R.id.widget_values, View.VISIBLE)
                 v.setViewVisibility(R.id.widget_buttons, View.VISIBLE)
                 v.setTextViewText(R.id.widget_anc, if (Buds.anc) "ANC on" else "ANC off")
@@ -47,6 +47,7 @@ class BatteryWidget : AppWidgetProvider() {
                     if (Buds.finding) R.drawable.widget_pill_on else R.drawable.widget_pill_off)
             } else {
                 v.setTextViewText(R.id.widget_status, "Not connected")
+                v.setViewVisibility(R.id.widget_status, View.VISIBLE)
                 v.setViewVisibility(R.id.widget_values, View.GONE)
                 v.setViewVisibility(R.id.widget_buttons, View.GONE)
             }
