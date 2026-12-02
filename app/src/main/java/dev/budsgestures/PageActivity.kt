@@ -319,7 +319,9 @@ class PageActivity : Activity() {
             chart.fromMs = from; chart.toMs = now; chart.entries = shown
             val s = BatteryHistory.stats(shown)
             fun rate(v: Double?) = v?.let { "%.0f%% per hour".format(it) } ?: "not enough data yet"
-            stats.text = "Left:  ${rate(s.perHourL)}  ·  %.1f h in ear\nRight: ${rate(s.perHourR)}  ·  %.1f h in ear".format(s.wornHoursL, s.wornHoursR)
+            // (formatted in parts: a rate like "12% per hour" inside a format string crashed the page)
+            fun hours(h: Double) = "%.1f h in ear".format(h)
+            stats.text = "Left:  ${rate(s.perHourL)}  ·  ${hours(s.wornHoursL)}\nRight: ${rate(s.perHourR)}  ·  ${hours(s.wornHoursR)}"
             val l = s.perHourL; val r = s.perHourR
             advice.text = when {
                 l != null && r != null && maxOf(l, r) > 1.4 * minOf(l, r) && maxOf(l, r) - minOf(l, r) >= 3 -> {
