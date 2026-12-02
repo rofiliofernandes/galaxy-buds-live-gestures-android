@@ -69,20 +69,30 @@ class CallNotificationListener : NotificationListenerService() {
             if (!isCallNotification(n)) continue
             val actions = n.actions
             seen.append("${appLabel(sbn.packageName)}: ").append(actions?.joinToString(", ") { "\"${it.title}\"" } ?: "no buttons").append("; ")
-            if (actions == null) continue
-            var answer: PendingIntent? = null
-            var decline: PendingIntent? = null
-            var hangUp: PendingIntent? = null
-            for (a in actions) when (classifyCallButton(a.title)) {
-                CallButton.ANSWER -> answer = a.actionIntent
-                CallButton.DECLINE -> decline = a.actionIntent
-                CallButton.HANG_UP -> hangUp = a.actionIntent
+            // Android 12's call-style notifications (newer WhatsApp) keep Answer / Decline /
+            // Hang up in extras: the visible buttons were just "Decline" and "Video", so a ringing
+            // call looked like one already in progress (no nod-to-answer, no announcement).
+            val x = n.extras
+            val callType = x?.getInt("android.callType", 0) ?: 0      // 1 incoming, 2 ongoing, 3 screening
+            @Suppress("DEPRECATION") fun pi(key: String) = x?.getParcelable(key) as? PendingIntent
+            var answer: PendingIntent? = pi("android.answerIntent")
+            var decline: PendingIntent? = pi("android.declineIntent")
+            var hangUp: PendingIntent? = pi("android.hangUpIntent")
+            if (callType != 0) seen.append("[call style ${if (callType == 2) "ongoing" else "incoming"}] ")
+            if (actions == null && answer == null && decline == null && hangUp == null) continue
+            for (a in actions.orEmpty()) when (classifyCallButton(a.title)) {
+                CallButton.ANSWER -> if (answer == null) answer = a.actionIntent
+                CallButton.DECLINE -> if (decline == null) decline = a.actionIntent
+                CallButton.HANG_UP -> if (hangUp == null) hangUp = a.actionIntent
                 CallButton.OTHER -> {}
             }
-            if (answer != null) {
+            val incoming = answer != null && callType != 2
+            if (incoming) {
                 newRinging = CallButtons(sbn.packageName, answer, decline ?: hangUp, null)
-                newCaller = CallAnnouncer.callerFrom(n.extras?.getCharSequence(Notification.EXTRA_TITLE),
-                    n.extras?.getCharSequence(Notification.EXTRA_TEXT))
+                @Suppress("DEPRECATION")
+                val person = (x?.getParcelable("android.callPerson") as? android.app.Person)?.name
+                newCaller = CallAnnouncer.callerFrom(person ?: x?.getCharSequence(Notification.EXTRA_TITLE),
+                    x?.getCharSequence(Notification.EXTRA_TEXT))
             }
             else if (hangUp != null || decline != null) newOngoing = CallButtons(sbn.packageName, null, null, hangUp ?: decline)
         }
