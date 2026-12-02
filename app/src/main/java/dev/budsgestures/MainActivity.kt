@@ -130,7 +130,14 @@ class MainActivity : Activity() {
         val infoL = info(true); val infoR = info(false)
         val pctL = ui.text("", 22f, Ui.C.TEXT, bold = true); val detL = ui.text("", 12f, Ui.C.SUB).apply { gravity = Gravity.END }
         val pctR = ui.text("", 22f, Ui.C.TEXT, bold = true); val detR = ui.text("", 12f, Ui.C.SUB)
-        infoL.addView(pctL); infoL.addView(detL); infoR.addView(pctR); infoR.addView(detR)
+        // one line, shrinking a little if needed ("100" and "%" were wrapping onto two lines)
+        for (p in listOf(pctL, pctR)) {
+            p.maxLines = 1
+            p.setAutoSizeTextTypeUniformWithConfiguration(14, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        pctL.gravity = Gravity.END
+        val fill = { LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
+        infoL.addView(pctL, fill()); infoL.addView(detL); infoR.addView(pctR, fill()); infoR.addView(detR)
         val budsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, ui.dp(18), 0, 0)
