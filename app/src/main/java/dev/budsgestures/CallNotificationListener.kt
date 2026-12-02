@@ -194,6 +194,9 @@ class CallNotificationListener : NotificationListenerService() {
         "${appLabelForMedia(c)} $st"
     }.ifEmpty { "no players" }
 
+    /** Any music / video app with a player the phone can see. */
+    fun hasPlayers(): Boolean = controllers().isNotEmpty()
+
     fun isPlaying(): Boolean = controllers().any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 
     fun play(): String {

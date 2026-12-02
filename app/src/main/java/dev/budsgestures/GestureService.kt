@@ -491,6 +491,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (state == CallState.RINGING && SystemClock.elapsedRealtime() - lastAnswerMs < 10_000) {
             AppState.log("$name – already answering, waiting for the call to connect"); return
         }
+        val hadPlayers = listener.hasPlayers()
         val result: String? = when (state) {
             CallState.RINGING -> if (!settings.callGestures) null else if (nod) {
                 lastAnswerMs = SystemClock.elapsedRealtime(); listener.answer()
@@ -498,18 +499,30 @@ class GestureService : Service(), BudsLink.Listener {
             CallState.IN_CALL -> null
             CallState.IDLE -> when {
                 !settings.mediaGestures -> null
+                !hadPlayers && !nod -> null   // nothing to pause
                 nod -> if (listener.isPlaying()) null else listener.play()
                 // pause() falls back to the media key, so players that don't show a session still pause
                 else -> listener.pause()
             }
         }
         if (result == null && state == CallState.IDLE) {
-            AppState.log("$name → ignored (" + (if (!settings.mediaGestures) "music gestures are off" else "already playing: ${listener.describeSessions()}") + ")")
+            AppState.log("$name → ignored (" + (when { !settings.mediaGestures -> "music gestures are off"; !hadPlayers -> "no music or video app open"
+                else -> "already playing: ${listener.describeSessions()}" }) + ")")
         } else AppState.log("$name → ${result ?: "ignored"}")
+        val tone = if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT
         result?.let {
             updateNotification(it)
+            if (state == CallState.IDLE && !hadPlayers) {
+                // No player app open: only a general "play" key was sent, which usually does
+                // nothing. Beep only if something really started, so a beep means it worked.
+                if (nod) main.postDelayed({
+                    if (listener.isPlaying()) beep(tone, 120, AudioManager.STREAM_MUSIC)
+                    else AppState.log("Nothing started playing – open a music or video app first")
+                }, 1500)
+                return
+            }
             // A short confirmation tone in the buds, so you know it worked and needn't repeat it
-            beep(if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT, 120, AudioManager.STREAM_MUSIC)
+            beep(tone, 120, AudioManager.STREAM_MUSIC)
         }
     }
 
