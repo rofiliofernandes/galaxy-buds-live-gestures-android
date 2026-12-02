@@ -1,61 +1,73 @@
 # Buds Gestures (Android)
 
-Head gestures and safer call controls for **Galaxy Buds Live** — works with **WhatsApp** calls too.
+Head gestures and hands-free call controls for **Galaxy Buds Live** on any Android phone — works with **WhatsApp** calls too.
 
-## Earbud features (like Galaxy Wearable / Galaxy Buds Client)
+## Screenshots
 
-- Battery for each earbud and the case, and whether each earbud is in your ear, out, or in the case
-- Noise cancelling, and relieving pressure with ambient sound
-- Equalizer presets (Bass boost, Soft, Dynamic, Clear, Treble boost) and left/right balance
-- Find my earbuds (play a sound, mute either side)
-- Touch controls: touch lock, and each earbud's touch & hold action
-- Seamless connection, call path control
-- Firmware info, self test, pairing mode, factory reset
-- Earbud and case battery with voltage and temperature, a home-screen widget, and an
-  iPhone-style pop-up when the buds connect
-- Starts by itself when the buds connect over Bluetooth
+| | | |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/main.jpg" width="240" alt="Main screen"> | <img src="docs/screenshots/earbuds.jpg" width="240" alt="Earbud settings"> | <img src="docs/screenshots/gestures.jpg" width="240" alt="Head gesture settings"> |
+| Main screen | Earbud settings | Head gestures |
+| <img src="docs/screenshots/practice-ringing.jpg" width="240" alt="Practice call ringing"> | <img src="docs/screenshots/practice-call.jpg" width="240" alt="Practice hang-up"> | <img src="docs/screenshots/touch.jpg" width="240" alt="Touch controls"> |
+| Practice call | Practise hanging up | Touch controls |
+| <img src="docs/screenshots/noise.jpg" width="240" alt="Noise control"> | <img src="docs/screenshots/equalizer.jpg" width="240" alt="Equalizer"> | <img src="docs/screenshots/find.jpg" width="240" alt="Find my earbuds"> |
+| Noise control | Equalizer | Find my earbuds |
+| <img src="docs/screenshots/advanced.jpg" width="240" alt="Advanced settings"> | <img src="docs/screenshots/popup-settings.jpg" width="240" alt="Pop-up settings"> | <img src="docs/screenshots/about.jpg" width="240" alt="About and system"> |
+| Advanced & wear detection | Connect pop-up | About & system |
 
 ## Gestures
 
-| Situation | Touch | Head |
+| Situation | Head | Touch |
 |---|---|---|
-| Call ringing | Double tap = answer · Touch & hold = decline | Nod once = answer · Shake once = decline |
-| In a call | Double tap = end call | Tilt head left and hold: a beep every second, call ends after 3 s (rolling over in bed doesn't count) |
-| Music | Buds' normal controls | Nod = play · Shake = pause (once by default, twice in settings) |
-| Any time ("Other" mode) | Hold left / right = your choice (volume, play/pause, assistant) | |
+| Call ringing | Nod once = answer · Shake once = decline | Touch & hold = decline (optional) |
+| In a call | Tilt your head left and hold – a beep every second – the call ends after 1, 2 or 3 s. Straighten up to cancel. | Touch & hold = end the call |
+| Music & videos | Nod = play · Shake = pause (once, or twice in settings) | The buds' normal controls |
+
+- Works for normal phone calls and WhatsApp calls.
+- **Say who's calling:** the caller's name is spoken in your buds ("Call from Mum, on WhatsApp"; unsaved numbers are "Unknown caller").
+- **Touch & hold ends calls:** during a call the buds' touch & hold switches to ending the call, and goes back to your own setting (e.g. Volume) afterwards.
+- **Tells you when gestures stop working** ("Head gestures paused" / "…are back"), e.g. when the buds' motion sensor stops.
+- Getting up from leaning, adjusting a bud in your ear, or rolling over in bed doesn't hang up.
+- **Calibrate** once per pair (Head gestures → Fit) so the app knows how the buds sit in your ears.
+- **Practice call** lets you try everything without a real call. **Test mode** only beeps and logs.
+
+## Earbud features (like Galaxy Wearable / Galaxy Buds Client)
+
+- Battery for each earbud and the case (the last case reading is remembered while the buds are out), voltage, temperature, and whether each bud is in your ear, out, or in the case
+- **Battery history**: levels over time and how fast each bud drains
+- Noise cancelling, and relieving pressure with ambient sound
+- Equalizer presets and left/right balance
+- Find my earbuds (play a sound, mute either side)
+- Touch controls: touch lock, and each earbud's touch & hold action
+- Wear detection: pause when you take the buds out, resume when you put them back
+- Seamless connection, call path control
+- Firmware info, self test, pairing mode, factory reset
+- Home-screen widget (battery, noise cancelling, Find), quick-settings switches, and a pop-up when the buds connect
+- Starts by itself when the buds connect over Bluetooth
 
 ## Install
 
-1. Download `BudsGestures-apk` from the latest run on this repo's **Actions** tab, unzip, copy `app-debug.apk` to the phone and open it (allow installing from this source).
+1. Download `BudsGestures-apk` from the latest run on this repo's **Actions** tab, unzip, copy the APK to the phone and open it (allow installing from this source). Later builds install as updates.
 2. **Galaxy Wearable must let go of the Buds:** Settings → Apps → *Galaxy Buds Live Manager* (show system apps if needed) → **Disable** (or Force stop). Only one app can use the Buds' settings channel. Re-enable it any time you want Wearable back.
 3. Open **Buds Gestures**:
    - **Grant permissions** (Bluetooth, phone, notifications).
-   - **Allow notification access.** Android blocks this for sideloaded apps at first: if the switch is greyed out, go to Settings → Apps → Buds Gestures → ⋮ (top right) → **Allow restricted settings**, then try again.
-     Same "Allow restricted settings" step applies if it's greyed out.
-   - Tap **Start**. Status should change to *Connected to Galaxy Buds Live…* and the head-tracking rate should be above 0.
-   - In Touch controls, choose **Volume** for the buds' own volume hold (keeps changing while you hold),
-     or **Other** for this app's hold actions and decline-by-hold (one action per hold).
-4. It starts in **Test mode**: everything is only listed under *Activity* (with a short beep for gestures);
-   nothing is answered, declined or paused. Try nods and shakes, then have someone **WhatsApp-call you**
-   and double tap / touch & hold. The *Activity* list shows which earbud buttons reached the app
-   (e.g. `Earbud button: NEXT`). Send that list to Claude if taps don't show up. When it behaves well,
-   switch Test mode off.
+   - **Allow notification access** (needed for WhatsApp calls and music). Android blocks this for sideloaded apps at first: if the switch is greyed out, go to Settings → Apps → Buds Gestures → ⋮ (top right) → **Allow restricted settings**, then try again.
+   - Connect your buds. The status should change to *Connected to Galaxy Buds Live…*.
+   - Go to **Head gestures → Calibrate** and follow the steps, sitting upright.
+   - Try a **Practice call**.
 
 ## Touch lock (wet hands)
 
 Wet fingers can make the buds think you're touching & holding. Lock the touch controls while washing,
-exercising or in the rain — head gestures keep working:
-- the **Lock touch** button on the app's notification,
-- the **Buds touch** quick-settings tile (swipe down → edit tiles → add it), or
-- the button in the app.
-
+exercising or in the rain — head gestures keep working (Quick settings → **Lock touch controls**, or Touch controls).
 While locked, the buds ignore all touches, including the built-in call controls.
 
 ## Tips
 
-- Gestures too easy / too hard to trigger → change **Sensitivity**.
-- To put touch & hold back to normal → **Restore touch & hold to noise control**.
-- Phone call labels are matched in English (Answer / Decline / Hang up / End call).
+- Gestures too easy / too hard to trigger → change **Sensitivity** in Head gestures.
+- If the app says the motion sensor is spinning or stopped: put both buds in the case, close the lid for 10 s, and put them back in.
+- **Recent activity → Open full log** shows what the app saw and did; copy it when reporting a problem.
+- Phone call buttons are matched in English (Answer / Decline / Hang up / End call).
 
 Protocol details are based on [Galaxy Buds Client](https://github.com/timschneeb/GalaxyBudsClient)
 by Tim Schneeberger. The earbud pictures (`app/src/main/res/drawable-nodpi/budslive_*.png`) are also
