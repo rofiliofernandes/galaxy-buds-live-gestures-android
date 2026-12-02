@@ -31,6 +31,28 @@ class CallAnnouncer(ctx: Context) {
     private val repeat = Runnable { lastText?.let { speak(it) } }
     private var lastText: String? = null
 
+    // The ringtone is turned down while the caller is announced, so the name is easy to hear.
+    private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+    private var ringVolumeBefore = -1
+    private val restoreRing = Runnable { restoreRingtone() }
+
+    private fun lowerRingtone() {
+        if (ringVolumeBefore >= 0) return
+        try {
+            val v = audio.getStreamVolume(android.media.AudioManager.STREAM_RING)
+            if (v <= 1) return
+            ringVolumeBefore = v
+            audio.setStreamVolume(android.media.AudioManager.STREAM_RING, maxOf(1, v / 4), 0)
+        } catch (_: Exception) { ringVolumeBefore = -1 }   // e.g. Do Not Disturb: leave it alone
+    }
+
+    private fun restoreRingtone() {
+        main.removeCallbacks(restoreRing)
+        if (ringVolumeBefore < 0) return
+        try { audio.setStreamVolume(android.media.AudioManager.STREAM_RING, ringVolumeBefore, 0) } catch (_: Exception) {}
+        ringVolumeBefore = -1
+    }
+
     fun announce(caller: String?, app: String?) {
         val who = caller?.takeIf { it.isNotBlank() }
         val via = if (app == null || app == "Phone") "" else ", on $app"
@@ -41,9 +63,12 @@ class CallAnnouncer(ctx: Context) {
         }
         lastText = text
         AppState.log("Announcing: \"$text\"")
+        lowerRingtone()
         speak(text)
         main.removeCallbacks(repeat)
         main.postDelayed(repeat, 6000)
+        main.removeCallbacks(restoreRing)
+        main.postDelayed(restoreRing, 10_000)   // after the repeat has been said
     }
 
     /** Say something once (not repeated). Doesn't interrupt a caller announcement. */
@@ -54,6 +79,7 @@ class CallAnnouncer(ctx: Context) {
     }
 
     fun stop() {
+        restoreRingtone()
         lastText = null
         main.removeCallbacks(repeat)
         pending = null
