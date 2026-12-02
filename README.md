@@ -12,8 +12,8 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 | Practice call | Practise hanging up | Touch controls |
 | <img src="docs/screenshots/noise.jpg" width="240" alt="Noise control"> | <img src="docs/screenshots/equalizer.jpg" width="240" alt="Equalizer"> | <img src="docs/screenshots/find.jpg" width="240" alt="Find my earbuds"> |
 | Noise control | Equalizer | Find my earbuds |
-| <img src="docs/screenshots/advanced.jpg" width="240" alt="Advanced settings"> | <img src="docs/screenshots/popup-settings.jpg" width="240" alt="Pop-up settings"> | <img src="docs/screenshots/about.jpg" width="240" alt="About and system"> |
-| Advanced & wear detection | Connect pop-up | About & system |
+| <img src="docs/screenshots/battery.jpg" width="240" alt="Battery history"> | <img src="docs/screenshots/advanced.jpg" width="240" alt="Advanced settings"> | <img src="docs/screenshots/about.jpg" width="240" alt="About and system"> |
+| Battery history | Advanced, wear detection & pop-up | About & system |
 
 ## Gestures
 
