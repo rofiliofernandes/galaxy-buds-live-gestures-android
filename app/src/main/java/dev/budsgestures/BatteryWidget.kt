@@ -21,7 +21,7 @@ class BatteryWidget : AppWidgetProvider() {
         fun update(ctx: Context, force: Boolean = false) {
             val connected = Buds.connected && GestureService.instance != null
             val case = Buds.caseBattery
-            val sig = listOf(connected, Buds.batteryL, Buds.batteryR, case, Buds.anc, Buds.finding, AppState.deviceName).joinToString()
+            val sig = listOf(connected, Buds.batteryL, Buds.batteryR, case, Buds.anc, Buds.finding, Buds.caseAvailableNow, AppState.deviceName).joinToString()
             if (!force && sig == lastSignature) return
             lastSignature = sig
 
@@ -34,7 +34,8 @@ class BatteryWidget : AppWidgetProvider() {
             if (connected) {
                 v.setTextViewText(R.id.widget_left, "${Buds.batteryL}%")
                 v.setTextViewText(R.id.widget_right, "${Buds.batteryR}%")
-                v.setTextViewText(R.id.widget_case, case?.let { "$it%" } ?: "–")
+                // "~" = last known (the case only reports with a bud inside)
+                v.setTextViewText(R.id.widget_case, case?.let { if (Buds.caseAvailableNow) "$it%" else "~$it%" } ?: "–")
                 v.setTextViewText(R.id.widget_status, if (Buds.anc) "Noise cancelling on" else "Connected")
                 v.setViewVisibility(R.id.widget_values, View.VISIBLE)
                 v.setViewVisibility(R.id.widget_buttons, View.VISIBLE)

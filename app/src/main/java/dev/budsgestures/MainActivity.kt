@@ -184,7 +184,7 @@ class MainActivity : Activity() {
             caseValue.text = when {
                 Buds.caseAvailableNow && c != null -> "$c%"
                 c != null -> "$c%  ·  ${ago(Buds.caseUpdatedAt).lowercase()}"
-                else -> "– (open the lid)"
+                else -> "– (put a bud in the case, lid open)"
             }
 
             chips.text = buildList {

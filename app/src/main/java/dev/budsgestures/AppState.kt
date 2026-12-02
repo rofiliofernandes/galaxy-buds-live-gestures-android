@@ -148,6 +148,12 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("holdDeclines", v).apply()
 
     /** In a call: tilt head left (hold) -> beep -> nod = hang up */
+    /** Last case battery reading for a pair, and when (the case only reports with a bud inside). */
+    fun lastCase(device: String): Pair<Int, Long>? = p.getString("case_$device", null)?.split(",")
+        ?.let { (v, t) -> v.toIntOrNull()?.let { it to (t.toLongOrNull() ?: 0L) } }
+
+    fun setLastCase(device: String, value: Int, at: Long) = p.edit().putString("case_$device", "$value,$at").apply()
+
     /** Say in the buds when head gestures stop / start working again. */
     var speakStatus: Boolean
         get() = p.getBoolean("speakStatus", true)

@@ -37,6 +37,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     @Volatile private var a2dp: BluetoothProfile? = null
     @Volatile private var headset: BluetoothProfile? = null
     private var loggedWaiting = false
+    private var waitingSince = 0L
     @Volatile private var running = false
     @Volatile private var socket: BluetoothSocket? = null
     @Volatile private var out: OutputStream? = null
@@ -148,10 +149,14 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 if (adapter?.isEnabled != true) { status("Bluetooth is off"); sleep(3000); continue }
                 val device = connectedBuds()
                 if (device == null) {
-                    if (!loggedWaiting) { loggedWaiting = true; AppState.log("Waiting for the buds to connect over Bluetooth…") }
+                    if (waitingSince == 0L) waitingSince = SystemClock.elapsedRealtime()
+                    // (the first few seconds after starting are normal – Bluetooth takes a moment)
+                    if (!loggedWaiting && SystemClock.elapsedRealtime() - waitingSince > 8000) {
+                        loggedWaiting = true; AppState.log("Waiting for the buds to connect over Bluetooth…")
+                    }
                     status("Waiting for Galaxy Buds to connect…"); sleep(3000); continue
                 }
-                loggedWaiting = false
+                loggedWaiting = false; waitingSince = 0L
                 session(device)
             } catch (e: InterruptedException) {
                 return
@@ -166,6 +171,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
 
     private fun session(device: BluetoothDevice) {
         AppState.deviceName = device.name ?: device.address
+        Buds.caseBattery = null; Buds.caseUpdatedAt = 0L   // may be from the other pair
         status("Connecting to ${AppState.deviceName}…")
         attempt++
         AppState.detail("Attempt $attempt: opening settings channel to ${AppState.deviceName} (${device.address})")
@@ -260,6 +266,15 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
 
     private var noDataRetries = 0
 
+    /** The case only reports its battery while a bud is inside it, so remember the last
+     *  reading per pair and show that (with its age) when the buds are out. */
+    private fun syncCase() {
+        val st = Settings(ctx); val dev = AppState.deviceName
+        val c = Buds.caseBattery
+        if (Buds.caseAvailableNow && c != null) st.setLastCase(dev, c, Buds.caseUpdatedAt)
+        else if (c == null) st.lastCase(dev)?.let { (v, t) -> Buds.caseBattery = v; Buds.caseUpdatedAt = t }
+    }
+
     private fun restartSensor() {
         send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_DETACH))
         send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
@@ -313,6 +328,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             }
             BudsProtocol.STATUS_UPDATED -> BudsProtocol.parseStatus(m.payload)?.let {
                 Buds.applyStatus(it)
+                syncCase()
                 requestBatteryDetails()
                 val placement = m.payload[5].toInt() and 0xFF
                 if (lastPlacement != -1 && placement != lastPlacement) listener.onWearChanged()
@@ -326,6 +342,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             BudsProtocol.EXTENDED_STATUS_UPDATED -> {
                 BudsProtocol.parseExtendedStatus(m.payload)?.let { e ->
                     Buds.applyExtended(e)
+                    syncCase()
                     lastPlacement = m.payload[6].toInt() and 0xFF
                     AppState.touchLocked = e.touchLocked
                     AppState.holdIsOther = e.touchL == BudsProtocol.TOUCH_OTHER_L || e.touchL == BudsProtocol.TOUCH_OTHER_R
