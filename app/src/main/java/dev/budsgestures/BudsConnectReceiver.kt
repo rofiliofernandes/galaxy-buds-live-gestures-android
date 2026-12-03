@@ -33,6 +33,7 @@ class BudsConnectReceiver : BroadcastReceiver() {
                 AppState.detail("$name connected over Bluetooth – starting automatically")
                 try { GestureService.start(ctx) } catch (e: Exception) {
                     AppState.log("Couldn't start automatically: ${e.message}")
+                    askToStart(ctx)
                 }
             }
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> GestureService.instance?.onBudsBluetoothDisconnected(name)
@@ -59,8 +60,33 @@ class BudsConnectReceiver : BroadcastReceiver() {
             if (GestureService.instance != null || !Settings(ctx).autoConnect || !budsConnectedNow(ctx)) return
             AppState.init(ctx)
             AppState.detail("Buds already connected – starting ($why)")
-            try { GestureService.start(ctx) } catch (e: Exception) { AppState.log("Couldn't start automatically: ${e.message}") }
+            try { GestureService.start(ctx) } catch (e: Exception) {
+                AppState.log("Couldn't start automatically ($why): ${e.message}")
+                askToStart(ctx)
+            }
         }
+
+        private const val ASK_CHANNEL = "buds_start"
+        private const val ASK_ID = 4711
+
+        /** Android wouldn't let the app start by itself: say so, so nobody nods at a sleeping app. */
+        fun askToStart(ctx: Context) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.createNotificationChannel(android.app.NotificationChannel(ASK_CHANNEL, "Head gestures not running",
+                android.app.NotificationManager.IMPORTANCE_HIGH))
+            val open = android.app.PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            try {
+                nm.notify(ASK_ID, android.app.Notification.Builder(ctx, ASK_CHANNEL)
+                    .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                    .setContentTitle("Buds connected – head gestures are off")
+                    .setContentText("Tap to turn them on")
+                    .setContentIntent(open).setAutoCancel(true).build())
+            } catch (_: SecurityException) {}
+        }
+
+        fun clearAskToStart(ctx: Context) =
+            (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(ASK_ID)
     }
 
     @Suppress("DEPRECATION")

@@ -188,6 +188,12 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putString("rightHold", v.name).apply()
 
     /** Start automatically when Galaxy Buds connect over Bluetooth, stop after they disconnect. */
+    /** Keep the service waiting after the buds disconnect, so it reconnects by itself (realme
+     *  doesn't always deliver the "buds connected" signal to an app that has stopped). */
+    var stayReady: Boolean
+        get() = p.getBoolean("stayReady", true)
+        set(v) = p.edit().putBoolean("stayReady", v).apply()
+
     var autoConnect: Boolean
         get() = p.getBoolean("autoConnect", true)
         set(v) = p.edit().putBoolean("autoConnect", v).apply()

@@ -74,6 +74,7 @@ class GestureService : Service(), BudsLink.Listener {
         link = BudsLink(this, this)
         link.start()
         AppState.serviceRunning = true
+        BudsConnectReceiver.clearAskToStart(this)
         AppState.addListener(widgetUpdater)
         AppState.log("Gesture service started")
         AppState.detail("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), app ${
@@ -116,8 +117,13 @@ class GestureService : Service(), BudsLink.Listener {
 
     private val stopIfStillDisconnected = Runnable {
         if (!Buds.connected && settings.autoConnect) {
-            AppState.log("Buds disconnected – the app will start again when they reconnect")
-            stopSelf()
+            if (settings.stayReady) {
+                AppState.log("Buds disconnected – waiting for them to reconnect")
+                updateNotification("Waiting for your buds to connect")
+            } else {
+                AppState.log("Buds disconnected – the app will start again when they reconnect")
+                stopSelf()
+            }
         }
     }
 

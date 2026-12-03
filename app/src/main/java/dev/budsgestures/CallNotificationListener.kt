@@ -47,9 +47,19 @@ class CallNotificationListener : NotificationListenerService() {
     @Volatile private var ongoing: CallButtons? = null
     private var lastSeen = ""
 
-    override fun onListenerConnected() { instance = this; refresh() }
+    override fun onListenerConnected() { instance = this; refresh(); wakeGestures() }
     override fun onListenerDisconnected() { if (instance === this) instance = null }
-    override fun onNotificationPosted(sbn: StatusBarNotification) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification) { refresh(); wakeGestures() }
+
+    /** Android keeps this notification reader running even when the rest of the app was put to
+     *  sleep (it saw a call while head gestures were off), so use it to start them again. */
+    private var lastWakeMs = 0L
+    private fun wakeGestures() {
+        val ms = android.os.SystemClock.elapsedRealtime()
+        if (GestureService.instance != null || ms - lastWakeMs < 30_000) return
+        lastWakeMs = ms
+        BudsConnectReceiver.startIfBudsConnected(this, "notification reader")
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification) = refresh()
 
     private fun isCallNotification(n: Notification): Boolean {
