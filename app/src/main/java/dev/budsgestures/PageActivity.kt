@@ -245,8 +245,10 @@ class PageActivity : Activity() {
 
         root.addView(ui.sectionLabel("App"))
         root.addView(ui.card(
-            ui.switchRow("Connect automatically", "Start when your Galaxy Buds connect over Bluetooth, stop after they disconnect",
+            ui.switchRow("Connect automatically", "Start when your Galaxy Buds connect over Bluetooth",
                 get = { settings.autoConnect }) { settings.autoConnect = it },
+            ui.switchRow("Stay ready", "Keep waiting in the background after the buds disconnect, so gestures are back as soon as they reconnect " +
+                "(recommended – otherwise the phone may not wake the app)", get = { settings.stayReady }) { settings.stayReady = it },
             ui.switchRow("Start after reboot", "Also start when the phone starts, even before the buds connect", get = { settings.startOnBoot }) { settings.startOnBoot = it },
             ui.switchRow("Pop-up when buds connect", "A card with both earbuds and the case shows for a few seconds",
                 get = { settings.connectPopup }) { settings.connectPopup = it },
