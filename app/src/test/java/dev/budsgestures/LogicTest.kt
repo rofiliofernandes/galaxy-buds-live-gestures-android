@@ -551,4 +551,18 @@ class LogicTest {
         }
         assertEquals(emptyList<Any>(), out)
     }
+
+    @Test fun uprightFromAnotherSessionUpsideDownStillHangsUp() {
+        // seen with one pair: the saved upright was ~180° off in the next session ("from upright 3.14")
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base).map { -it }.toDoubleArray())
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 50.0 < 10.0) {
+            val t = i / 50.0
+            val q = pose(0.0, 0.0, hold(t, 3.0, 7.0, 0.27))
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+            i++
+        }
+        assertEquals(listOf(TICK, TICK, HANGUP), out)
+    }
 }

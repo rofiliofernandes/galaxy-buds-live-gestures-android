@@ -170,7 +170,12 @@ class GestureDetector(
         // Without a calibrated upright pose, learn your usual posture slowly (over about five
         // minutes), and not while you're holding a tilt.
         learnedUp = learnedUp?.let { if (holdingTiltNow) it else norm(DoubleArray(3) { k -> it[k] + (nowUp[k] - it[k]) * min(1.0, lastDt / 300.0) }) } ?: nowUp
-        val refUp = uprightUp ?: learnedUp!!
+        // The saved upright only counts while it agrees with this session: with one pair the
+        // buds' idea of "up" changed between connections and it read 180° off, which blocked
+        // every hang-up. Then use the posture learned in this session instead.
+        fun angle(a: DoubleArray, b: DoubleArray) = kotlin.math.acos(dot(norm(a), norm(b)).coerceIn(-1.0, 1.0))
+        val learned = learnedUp!!
+        val refUp = uprightUp?.takeIf { angle(it, learned) < 0.6 } ?: learned
         // Only the part of the rotation around the tilt axis counts (looking up/down, or the
         // neck's turn axis leaning forward, doesn't), so project both onto the plane across it.
         val l = norm(tiltAxis)
