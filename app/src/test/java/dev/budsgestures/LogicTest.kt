@@ -565,4 +565,9 @@ class LogicTest {
         }
         assertEquals(listOf(TICK, TICK, HANGUP), out)
     }
+
+    @Test fun nodRightAfterAShakeCounts() =
+        // paused by mistake, then nod straight away to play again (used to need ~2 s)
+        assertEquals(listOf(SHAKE, NOD), run(8.0, S, turn = osc(3.0, 1, 0.6, 0.7), nod = dip(3.75, 1, 0.35, 0.5)))
+
 }

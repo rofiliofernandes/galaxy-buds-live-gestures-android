@@ -36,6 +36,7 @@ class GestureDetector(
     companion object {
         const val SPEED_SPAN = 0.15      // seconds
         const val START_WINDOW = 1.3     // s: a tilt counts if it got there from upright within this time
+        const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val DRIFT_WINDOW = 4.0     // seconds
         const val DRIFT_START = 4.0      // rad net rotation in the window (~230°) = drifting
         const val DRIFT_STOP = 2.0
@@ -351,8 +352,8 @@ class GestureDetector(
                 // Music needs two clear, quick gestures: two nods that each go down and come
                 // straight back, or a shake that swings left-right-left (or right-left-right).
                 // Slow posture changes, chewing or looking around don't add up to that.
-                val nodReady = !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.quickReturnsInWindow() >= 2)
-                val shakeReady = if (single) shake.quickBothWays(t) else shake.alternatingSwings() >= 3
+                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.quickReturnsInWindow() >= 2)
+                val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t) else shake.alternatingSwings() >= 3
                 when {
                     nodReady && nod.strength() >= shake.strength() -> fire(t, Gesture.NOD)
                     shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
@@ -405,9 +406,15 @@ class GestureDetector(
 
     private fun fire(t: Double, g: Gesture): Gesture {
         nod.reset(); shake.reset()
-        blockedUntil = t + cooldown
+        // The full pause only stops the *same* gesture repeating (a shake's bounce-back being
+        // read as a second shake). Switching to the other one – pausing by mistake and nodding
+        // straight away to play again – only waits for the head to settle.
+        blockedUntil = t + SWITCH_PAUSE
+        if (g == Gesture.NOD || g == Gesture.SHAKE) { lastGesture = g; sameUntil = t + cooldown }
         return g
     }
+    private var lastGesture: Gesture? = null
+    private var sameUntil = 0.0
 
     // ------------------------------------------------------------ quaternion helpers (w, x, y, z)
 
