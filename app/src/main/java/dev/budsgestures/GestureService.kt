@@ -294,6 +294,39 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- "are gestures working?" check
 
+    // Music "playing" but silent: with two pairs, the pair left in its case can take the
+    // Bluetooth connection, and the sound goes there. Say so instead of leaving you guessing.
+    private var notWornPlayingSince = 0L
+    private var lastWrongBudsMs = 0L
+    private fun wrongBudsCheck(wearing: Boolean, t: Long) {
+        val playing = Buds.connected && !wearing &&
+            (Buds.placementL != BudsProtocol.Placement.DISCONNECTED || Buds.placementR != BudsProtocol.Placement.DISCONNECTED) &&
+            CallNotificationListener.instance?.isPlaying() == true
+        if (!playing) { notWornPlayingSince = 0L; return }
+        if (notWornPlayingSince == 0L) notWornPlayingSince = t
+        if (t - notWornPlayingSince > 6000 && t - lastWrongBudsMs > 300_000) {
+            lastWrongBudsMs = t
+            val where = if (Buds.placementL == BudsProtocol.Placement.IN_CASE || Buds.placementL == BudsProtocol.Placement.CLOSED_CASE ||
+                Buds.placementR == BudsProtocol.Placement.IN_CASE || Buds.placementR == BudsProtocol.Placement.CLOSED_CASE) "in their case" else "not in your ears"
+            val msg = "Music is playing on ${AppState.deviceName}, which are $where"
+            AppState.log(msg)
+            warnWrongBuds(msg)
+        }
+    }
+
+    private fun warnWrongBuds(msg: String) {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel("buds_wrong_pair", "Music going to the other buds", NotificationManager.IMPORTANCE_HIGH))
+        try {
+            nm.notify(4712, Notification.Builder(this, "buds_wrong_pair")
+                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle("Can't hear anything?")
+                .setContentText("$msg. Close that case's lid or turn its Bluetooth off.")
+                .setStyle(Notification.BigTextStyle().bigText("$msg. Close that case's lid, or disconnect them in Bluetooth settings, so the pair in your ears connects."))
+                .setAutoCancel(true).build())
+        } catch (_: SecurityException) {}
+    }
+
     private var downSince = 0L
     private var saidDown = false
     private var lastSaidDownMs = 0L
@@ -311,6 +344,7 @@ class GestureService : Service(), BudsLink.Listener {
                 else -> null
             }
             val t = SystemClock.elapsedRealtime()
+            wrongBudsCheck(wearing, t)
             if (reason == null) {
                 if (saidDown && settings.speakStatus) speaker().say("Head gestures are back")
                 if (saidDown) { AppState.log("Head gestures working again"); updateNotification("Head gestures working") }
