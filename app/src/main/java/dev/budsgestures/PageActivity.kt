@@ -149,6 +149,8 @@ class PageActivity : Activity() {
 
         root.addView(ui.sectionLabel("Calls"))
         root.addView(ui.card(
+            ui.switchRow("Double tap ends calls", "During a WhatsApp or phone call, double tap either bud to hang up",
+                get = { settings.doubleTapEnds }) { settings.doubleTapEnds = it },
             ui.switchRow("Touch & hold ends calls", "During any call (phone or WhatsApp) touch & hold switches to ending the call, " +
                 "then goes back to your setting (e.g. Volume) afterwards", get = { settings.holdEndsCalls }) { settings.holdEndsCalls = it },
         ))

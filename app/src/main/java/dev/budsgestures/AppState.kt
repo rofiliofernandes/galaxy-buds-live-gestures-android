@@ -160,6 +160,11 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("speakStatus", v).apply()
 
     /** During calls, switch touch & hold to "Other" so holding ends (or declines) the call. */
+    /** Double tap during a call (WhatsApp or phone) ends it. */
+    var doubleTapEnds: Boolean
+        get() = p.getBoolean("doubleTapEnds", true)
+        set(v) = p.edit().putBoolean("doubleTapEnds", v).apply()
+
     var holdEndsCalls: Boolean
         get() = p.getBoolean("holdEndsCalls", true)
         set(v) = p.edit().putBoolean("holdEndsCalls", v).apply()

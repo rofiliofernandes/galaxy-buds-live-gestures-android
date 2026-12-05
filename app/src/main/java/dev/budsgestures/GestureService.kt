@@ -482,6 +482,20 @@ class GestureService : Service(), BudsLink.Listener {
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
     override fun onTouchSignal() { detector.touched() }
 
+    override fun onTap(left: Boolean, count: Int) { main.post { handleTap(if (left) "left" else "right", count) } }
+
+    /** Double tap during a call ends it – for WhatsApp too (the buds' own double tap only reaches
+     *  phone calls). The buds report taps on their settings channel, which this app reads. */
+    private fun handleTap(side: String, count: Int) {
+        val what = when (count) { 1 -> "Tap"; 2 -> "Double tap"; else -> "Triple tap" }
+        AppState.detail("$what ($side)")
+        if (count != 2 || AppState.callState != CallState.IN_CALL || !settings.doubleTapEnds) return
+        if (settings.testMode) { AppState.log("Double tap ($side) – would hang up (test mode)"); return }
+        val res = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
+        AppState.log("Double tap ($side) → $res")
+        updateNotification(res)
+    }
+
     // ---------------------------------------------------- head gestures (main thread)
 
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {

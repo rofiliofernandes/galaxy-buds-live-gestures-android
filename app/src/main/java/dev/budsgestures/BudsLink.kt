@@ -26,6 +26,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         fun onTouchAndHold(side: String)
         /** The buds reported a touch (message 45) – the bud may have moved in the ear. */
         fun onTouchSignal()
+        /** A single / double / triple tap on a bud. */
+        fun onTap(left: Boolean, count: Int)
     }
 
     companion object {
@@ -302,6 +304,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             lastTouchMs = now
             AppState.detail("Touch signal ${m.id} ($gap): " + m.payload.joinToString(" ") { "%02x".format(it.toInt() and 0xFF) })
             listener.onTouchSignal()
+            BudsProtocol.parseTap(m.payload)?.let { listener.onTap(it.left, it.count) }
         }
         when (m.id) {
             BudsProtocol.SPATIAL_AUDIO_DATA -> {
