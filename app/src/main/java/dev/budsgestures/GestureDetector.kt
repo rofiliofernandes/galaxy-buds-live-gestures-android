@@ -37,9 +37,9 @@ class GestureDetector(
         const val SPEED_SPAN = 0.15      // seconds
         const val START_WINDOW = 1.3     // s: a tilt counts if it got there from upright within this time
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
+        const val SPIN_SECONDS = 4.0     // the sensor must keep turning for this long…
+        const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
         const val DRIFT_WINDOW = 4.0     // seconds
-        const val DRIFT_START = 4.0      // rad net rotation in the window (~230°) = drifting
-        const val DRIFT_STOP = 2.0
         // Head axes in the sensor frame, from the user's measurements, made mutually
         // perpendicular (real head axes are), starting from the cleanest one (turn).
         val TURN_LEFT = norm(doubleArrayOf(-1.0, 0.05, 0.0))
@@ -244,20 +244,33 @@ class GestureDetector(
         private set
 
     /** Net rotation over the last few seconds, radians (for the log). */
-    val driftAmount get() = sqrt(dot(net, net))
+    val driftAmount get() = spinAmount
+
+    // A spinning sensor keeps turning the same way, second after second. Adding up every small
+    // movement (as before) also added up hard head-shaking – especially mixed with nodding – and
+    // paused gestures exactly while you were trying them. Now: the turn over each of the last
+    // few seconds must be big and keep the same direction.
+    private val spinSamples = ArrayDeque<Pair<Double, DoubleArray>>()
+    private var spinAmount = 0.0
+    private var spinStarting = false
 
     private fun checkDrift(t: Double, raw: DoubleArray) {
-        val pr = prevRaw
         prevRaw = raw
-        if (pr == null) return
-        val d = rotVec(rel(pr, raw))
-        deltas.addLast(t to d); for (i in 0..2) net[i] += d[i]
-        while (deltas.size > 1 && t - deltas.first().first > DRIFT_WINDOW) {
-            val old = deltas.removeFirst().second; for (i in 0..2) net[i] -= old[i]
+        spinSamples.addLast(t to raw)
+        while (spinSamples.size > 2 && t - spinSamples.first().first > SPIN_SECONDS + 1.5) spinSamples.removeFirst()
+        fun at(s: Double): DoubleArray? = spinSamples.lastOrNull { it.first <= t - s }?.second
+        val steps = (0 until SPIN_SECONDS.toInt()).map { k ->
+            val a = at(k + 1.0); val b = at(k.toDouble())
+            if (a == null || b == null) null else rotVec(rel(a, b))
         }
-        val m = driftAmount
-        if (!drifting && m > DRIFT_START) drifting = true
-        else if (drifting && m < DRIFT_STOP) drifting = false
+        val latest = steps.firstOrNull()?.let { sqrt(dot(it, it)) } ?: 0.0
+        spinAmount = steps.filterNotNull().sumOf { sqrt(dot(it, it)) }
+        val spinning = steps.all { it != null && sqrt(dot(it, it)) > SPIN_PER_SECOND } &&
+            steps.zipWithNext().all { (x, y) -> dot(norm(x!!), norm(y!!)) > 0.5 }
+        spinStarting = steps.take(2).all { it != null && sqrt(dot(it, it)) > SPIN_PER_SECOND } &&
+            steps[0] != null && steps.getOrNull(1) != null && dot(norm(steps[0]!!), norm(steps[1]!!)) > 0.5
+        if (!drifting && spinning) drifting = true
+        else if (drifting && latest < SPIN_PER_SECOND * 0.5) drifting = false
     }
 
     fun feed(t: Double, x: Double, y: Double, z: Double, w: Double, mode: Mode = Mode.DOUBLE): Gesture? {
@@ -334,7 +347,7 @@ class GestureDetector(
         absTilt = absoluteTilt(q)
 
         // A drift that's building up but not confirmed yet: don't trust anything either
-        if (driftAmount > DRIFT_STOP) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
+        if (spinStarting) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
         if (t < driftBlockedUntil) return null
         // The pause after a nod or shake stops its own bounce-back counting as another one.
         // It doesn't apply to tilting in a call, so you can tilt to hang up straight after

@@ -570,4 +570,20 @@ class LogicTest {
         // paused by mistake, then nod straight away to play again (used to need ~2 s)
         assertEquals(listOf(SHAKE, NOD), run(8.0, S, turn = osc(3.0, 1, 0.6, 0.7), nod = dip(3.75, 1, 0.35, 0.5)))
 
+
+    @Test fun vigorousShakingIsNotSpinning() {
+        // shaking hard, with some nodding mixed in, for 6 s: must not look like the sensor spinning
+        val det = GestureDetector()
+        var i = 0; var everDrifting = false
+        while (i / 50.0 < 10.0) {
+            val t = i / 50.0
+            val a = if (t in 2.0..8.0) 0.7 * kotlin.math.sin(2 * Math.PI * 2.0 * t) else 0.0
+            val b = if (t in 2.0..8.0) 0.35 * kotlin.math.cos(2 * Math.PI * 2.0 * t) else 0.0
+            val q = pose(a, b, 0.0)
+            det.feed(t, q[1], q[2], q[3], q[0], S)
+            everDrifting = everDrifting || det.drifting
+            i++
+        }
+        assertTrue("shaking was taken for a spinning sensor", !everDrifting)
+    }
 }
