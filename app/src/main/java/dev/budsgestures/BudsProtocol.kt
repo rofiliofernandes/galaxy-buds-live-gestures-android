@@ -285,4 +285,17 @@ object BudsProtocol {
             currentL = s16(o + 43) * -0.1, currentR = s16(o + 49) * -0.1,
         )
     }
+
+    /** A tap on a bud, from message 45 (undocumented; worked out from the logs): byte 0 is the
+     *  side (0 left, 1 right), byte 1 the kind – 1, 2, 3 = single, double, triple tap; 4, 5, 7
+     *  are the stages of a touch & hold. For taps, byte 11's top bits repeat the count. */
+    data class Tap(val left: Boolean, val count: Int)
+
+    fun parseTap(p: ByteArray): Tap? {
+        if (p.size < 12) return null
+        val kind = p[1].toInt() and 0xFF
+        if (kind !in 1..3) return null
+        if ((p[11].toInt() and 0xFF) ushr 5 != kind) return null
+        return Tap(left = p[0].toInt() == 0, count = kind)
+    }
 }
