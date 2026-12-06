@@ -49,6 +49,7 @@ class MainActivity : Activity() {
         root.addView(ui.card(
             ui.switchRow("Head gestures", "Nod, shake and tilt controls", get = { settings.gesturesOn }) {
                 settings.gesturesOn = it
+                GestureService.instance?.updateSensor()   // off = the buds' sensor stops too (battery)
                 AppState.log(if (it) "Head gestures turned on" else "Head gestures turned off")
             },
             ui.switchRow("Connect pop-up", "Battery card when your buds connect", get = { settings.connectPopup }) { settings.connectPopup = it },

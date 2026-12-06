@@ -36,6 +36,8 @@ object AppState {
     @Volatile var serviceRunning = false
     /** Home screen open: refresh voltage & temperature more often. */
     @Volatile var homeVisible = false
+    /** The Head gestures page (with its Live readout) is open. */
+    @Volatile var gesturesPageVisible = false
     /** null = unknown (buds not connected yet) */
     @Volatile var touchLocked: Boolean? = null
     @Volatile var holdIsOther: Boolean? = null

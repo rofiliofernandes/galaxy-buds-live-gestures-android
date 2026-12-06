@@ -51,8 +51,17 @@ class PageActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); AppState.addListener(refresh); ui.refresh() }
-    override fun onPause() { AppState.removeListener(refresh); super.onPause() }
+    private val isGesturesPage get() = intent.getStringExtra("page") == Page.GESTURES.name
+
+    override fun onResume() {
+        super.onResume(); AppState.addListener(refresh); ui.refresh()
+        if (isGesturesPage) { AppState.gesturesPageVisible = true; GestureService.instance?.updateSensor() }
+    }
+    override fun onPause() {
+        AppState.removeListener(refresh)
+        if (isGesturesPage) { AppState.gesturesPageVisible = false; GestureService.instance?.updateSensor() }
+        super.onPause()
+    }
 
     private fun notConnectedNote(root: LinearLayout) {
         val n = ui.note("Buds not connected – settings can't be changed right now.")
@@ -187,6 +196,7 @@ class PageActivity : Activity() {
         root.addView(ui.card(
             ui.switchRow("Head gestures", "Master switch – also in Quick settings on the home screen", get = { settings.gesturesOn }) {
                 settings.gesturesOn = it
+                GestureService.instance?.updateSensor()   // off = the buds' sensor stops too (battery)
             },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
             ui.switchRow("Tell me when gestures stop", "Says \"Head gestures paused\" in your buds if they stop working, and when they're back",

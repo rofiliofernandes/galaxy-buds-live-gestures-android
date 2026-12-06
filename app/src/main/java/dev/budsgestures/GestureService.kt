@@ -142,6 +142,7 @@ class GestureService : Service(), BudsLink.Listener {
     /** Pretend a call is ringing or in progress so the gestures can be tried safely. */
     fun startPractice(state: CallState, seconds: Int = 120) {
         AppState.practiceState = state
+        updateSensor()
         AppState.practiceUntil = SystemClock.elapsedRealtime() + seconds * 1000L
         AppState.log(if (state == CallState.RINGING) "Practice: call ringing – nod once to answer or shake once to decline"
                      else "Practice: in a call – tilt your head left and hold for ${settings.hangUpSeconds} s")
@@ -156,6 +157,7 @@ class GestureService : Service(), BudsLink.Listener {
 
     fun endPractice() {
         AppState.practiceState = null
+        updateSensor()
         main.removeCallbacks(practiceTimeout)
         AppState.changed()
     }
@@ -166,6 +168,7 @@ class GestureService : Service(), BudsLink.Listener {
         val (n, s) = settings.thresholds()
         detector.setThresholds(n, s)
         detector.setHangUpSeconds(settings.hangUpSeconds)
+        if (::link.isInitialized) updateSensor()
         axesFor = AppState.deviceName
         detector.setHeadAxes(settings.headAxes(axesFor))
         detector.setUpright(settings.upright(axesFor))
@@ -238,6 +241,18 @@ class GestureService : Service(), BudsLink.Listener {
 
     /** Set by the calibration screen: receives every orientation sample (w, x, y, z). */
     @Volatile var calibrationListener: ((DoubleArray) -> Unit)? = null
+        set(v) { field = v; main.post { updateSensor() } }
+
+    /** Run the buds' motion sensor only when something can use it: a call ringing or in
+     *  progress, a music / video app open, or calibrating, practising or the Live readout.
+     *  It used to stream all the time – even with head gestures switched off – which drained
+     *  both buds (about 54 readings a second over Bluetooth). */
+    fun updateSensor() {
+        val needed = calibrationListener != null || AppState.practiceState != null || AppState.gesturesPageVisible ||
+            (settings.gesturesOn && (AppState.callState != CallState.IDLE ||
+                CallNotificationListener.instance?.hasPlayers() != false))
+        link.setSensorWanted(needed)
+    }
 
     /** Rotation between two orientations, in the earbud's frame (for calibration). */
     fun rotationBetween(a: DoubleArray, b: DoubleArray) = detector.rotationBetween(a, b)
@@ -333,12 +348,14 @@ class GestureService : Service(), BudsLink.Listener {
     private val healthCheck = object : Runnable {
         override fun run() {
             main.postDelayed(this, 2000)
+            updateSensor()
             val btConnected = BudsConnectReceiver.budsConnectedNow(this@GestureService)
             val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
             val reason = when {
                 !settings.gesturesOn || !btConnected -> null      // switched off, or buds really gone
                 !Buds.connected -> "the app lost the buds' settings channel"
                 !wearing -> null
+                !link.sensorWanted -> null
                 link.msSinceData > 5000 -> "the buds stopped sending head movement"
                 detector.drifting -> "the buds' motion sensor is spinning"
                 else -> null
@@ -389,6 +406,7 @@ class GestureService : Service(), BudsLink.Listener {
         }
         stopTapCatcher()
         updateHoldForCall(state)
+        updateSensor()
     }
 
     // ---------------------------------------------------- BudsLink events (background thread)

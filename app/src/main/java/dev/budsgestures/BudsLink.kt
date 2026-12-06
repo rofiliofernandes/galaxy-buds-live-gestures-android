@@ -80,7 +80,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     }
 
     /** Milliseconds since the last head-tracking sample (very large if none yet). */
-    val msSinceData: Long get() = SystemClock.elapsedRealtime() - lastGrvMs
+    val msSinceData: Long get() = if (!sensorWanted) 0L else SystemClock.elapsedRealtime() - lastGrvMs
 
     /** Sets touch & hold on both buds: Other (for hang-up) or noise control. */
     fun setTouchAndHoldOther(enable: Boolean): Boolean =
@@ -215,8 +215,9 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                 while (running && socket === s) {
                     Thread.sleep(2000)
                     if (!handshakeDone) continue
-                    send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_KEEPALIVE))
+                    if (sensorWanted) send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_KEEPALIVE))
                     if (AppState.homeVisible && SystemClock.elapsedRealtime() - lastDetailsMs > 12_000) requestBatteryDetails()
+                    if (!sensorWanted) { noDataRetries = 0; continue }
                     if (SystemClock.elapsedRealtime() - lastGrvMs > 3000) {
                         noDataRetries++
                         // Every 5th try (~10 s) restart the sensor completely: after the buds
@@ -284,7 +285,27 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         attachSensor()
     }
 
+    /** Whether the buds' motion sensor should stream. It costs battery (and Bluetooth traffic)
+     *  all the time it runs, so it's only on while something can use it. */
+    @Volatile var sensorWanted = true
+        private set
+
+    fun setSensorWanted(on: Boolean) {
+        if (on == sensorWanted) return
+        sensorWanted = on
+        AppState.detail(if (on) "Head tracking on" else "Head tracking off – nothing needs it now (saves battery)")
+        if (!handshakeDone) return
+        Thread {
+            if (on) { noDataRetries = 0; lastGrvMs = SystemClock.elapsedRealtime(); attachSensor() }
+            else {
+                send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_DETACH))
+                send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
+            }
+        }.start()
+    }
+
     private fun attachSensor() {
+        if (!sensorWanted) return
         send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 1))
         send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_ATTACH))
     }
