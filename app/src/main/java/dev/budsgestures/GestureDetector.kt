@@ -37,7 +37,7 @@ class GestureDetector(
         const val SPEED_SPAN = 0.15      // seconds
         const val START_WINDOW = 1.3     // s: a tilt counts if it got there from upright within this time
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
-        const val SPIN_SECONDS = 4.0     // the sensor must keep turning for this long…
+        const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
         const val DRIFT_WINDOW = 4.0     // seconds
         // Head axes in the sensor frame, from the user's measurements, made mutually
