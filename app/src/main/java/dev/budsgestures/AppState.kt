@@ -208,6 +208,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("stayReady", true)
         set(v) = p.edit().putBoolean("stayReady", v).apply()
 
+    /** You pressed Stop: don't start again by yourself until the buds disconnect and reconnect, or you press Start. */
+    var userStopped: Boolean
+        get() = p.getBoolean("userStopped", false)
+        set(v) = p.edit().putBoolean("userStopped", v).apply()
+
     var autoConnect: Boolean
         get() = p.getBoolean("autoConnect", true)
         set(v) = p.edit().putBoolean("autoConnect", v).apply()

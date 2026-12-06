@@ -29,6 +29,7 @@ class BudsConnectReceiver : BroadcastReceiver() {
         AppState.init(ctx)
         when (intent.action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                Settings(ctx).userStopped = false     // a fresh connection: Stop was for last time
                 if (!Settings(ctx).autoConnect || GestureService.instance != null) return
                 AppState.detail("$name connected over Bluetooth – starting automatically")
                 try { GestureService.start(ctx) } catch (e: Exception) {
@@ -57,7 +58,13 @@ class BudsConnectReceiver : BroadcastReceiver() {
 
         /** Start the service if the buds are connected and it isn't running (after an update, or opening the app). */
         fun startIfBudsConnected(ctx: Context, why: String) {
-            if (GestureService.instance != null || !Settings(ctx).autoConnect || !budsConnectedNow(ctx)) return
+            val s = Settings(ctx)
+            if (s.userStopped) {
+                // you pressed Stop: stay off while these buds stay connected; once they've gone, the next connection starts as usual
+                if (!budsConnectedNow(ctx)) s.userStopped = false
+                return
+            }
+            if (GestureService.instance != null || !s.autoConnect || !budsConnectedNow(ctx)) return
             AppState.init(ctx)
             AppState.detail("Buds already connected – starting ($why)")
             try { GestureService.start(ctx) } catch (e: Exception) {

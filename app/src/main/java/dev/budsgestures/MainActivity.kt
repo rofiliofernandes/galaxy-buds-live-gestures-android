@@ -160,9 +160,13 @@ class MainActivity : Activity() {
         }
         val chips = ui.text("", 13f, Ui.C.SUB).apply { setPadding(0, ui.dp(14), 0, 0) }
         val start = ui.bigButton(label = { if (AppState.serviceRunning) "Stop" else "Start" }, primary = { !AppState.serviceRunning }) {
-            if (AppState.serviceRunning) GestureService.stop(this)
+            if (AppState.serviceRunning) {
+                Settings(this).userStopped = true
+                AppState.log("Stopped – head gestures stay off until you press Start or reconnect your buds")
+                GestureService.stop(this)
+            }
             else if (!hasPermissions()) ui.toast("Finish the setup steps first")
-            else GestureService.start(this)
+            else { Settings(this).userStopped = false; GestureService.start(this) }
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = ui.dp(18) }
 
         ui.bind {
