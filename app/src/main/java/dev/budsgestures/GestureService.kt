@@ -235,6 +235,9 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
     private var wasDrifting = false
+    private var toldDrift = false
+    private var driftSinceMs = 0L
+    private val DRIFT_TELL_MS = 15_000L
     val sensorDrifting get() = detector.drifting
     private var loggedAxes = false
     private var axesSamples = 0
@@ -431,10 +434,17 @@ class GestureService : Service(), BudsLink.Listener {
         if (detector.drifting != wasDrifting) {
             wasDrifting = detector.drifting
             if (wasDrifting) {
-                AppState.log("Head tracking paused – the buds' motion sensor is spinning on its own. " +
-                    "Put both buds in the case, close the lid for 10 s, then put them back in.")
-                updateNotification("Head tracking paused – reset the buds in the case")
-            } else AppState.log("Head tracking is steady again")
+                driftSinceMs = ms0(); toldDrift = false
+                AppState.detail("Head tracking paused – the sensor keeps turning")
+            } else if (toldDrift) AppState.log("Head tracking is steady again")
+            else AppState.detail("Head tracking steady again after %.0f s".format((ms0() - driftSinceMs) / 1000.0))
+        }
+        // only a long spin is the sensor fault; a short one is usually you turning round
+        if (wasDrifting && !toldDrift && ms0() - driftSinceMs > DRIFT_TELL_MS) {
+            toldDrift = true
+            AppState.log("Head tracking paused – the buds' motion sensor is spinning on its own. " +
+                "Put both buds in the case, close the lid for 10 s, then put them back in.")
+            updateNotification("Head tracking paused – reset the buds in the case")
         }
         if (detector.defaultsDontFit && !warnedAxes) {
             warnedAxes = true
