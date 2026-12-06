@@ -172,9 +172,16 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("holdEndsCalls", v).apply()
 
     /** Touch & hold options to put back after a call ("left,right"), or null. */
-    var touchToRestore: String?
-        get() = p.getString("touchToRestore", null)
-        set(v) = p.edit().putString("touchToRestore", v).apply()
+    var touchToRestore: String?     // per pair, like everything about the buds themselves
+        get() = p.getString("touchToRestore_${AppState.deviceName}", null)
+        set(v) = p.edit().putString("touchToRestore_${AppState.deviceName}", v).apply()
+
+    /** The touch & hold options chosen in this app for a pair ("left,right"), put back
+     *  whenever that pair connects (a call could leave them on "Other"). */
+    fun touchPref(device: String): Pair<Int, Int>? = p.getString("touchPref_$device", null)?.split(",")
+        ?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+
+    fun setTouchPref(device: String, left: Int, right: Int) = p.edit().putString("touchPref_$device", "$left,$right").apply()
 
     /** Say who's calling in the buds when a call rings. */
     var announceCalls: Boolean

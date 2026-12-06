@@ -132,7 +132,11 @@ class PageActivity : Activity() {
             val l = link() ?: return
             var v = values[idx]
             if (v == 0) v = if (left) BudsProtocol.TOUCH_OTHER_L else BudsProtocol.TOUCH_OTHER_R
-            if (left) l.setTouchOptions(v, Buds.touchR) else l.setTouchOptions(Buds.touchL, v)
+            val newL = if (left) v else Buds.touchL
+            val newR = if (left) Buds.touchR else v
+            l.setTouchOptions(newL, newR)
+            settings.setTouchPref(AppState.deviceName, newL, newR)   // kept for this pair
+            settings.touchToRestore = null
         }
         root.addView(ui.card(
             ui.actionRow("Left earbud", sub = { Buds.touchLabel(Buds.touchL) }) { ui.pick("Left touch & hold", labels, current(true)) { setSide(true, it) } },

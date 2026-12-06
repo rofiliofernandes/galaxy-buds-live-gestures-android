@@ -26,6 +26,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         fun onTouchAndHold(side: String)
         /** The buds reported a touch (message 45) – the bud may have moved in the ear. */
         fun onTouchSignal()
+        /** The buds' settings (touch options etc.) have been read after connecting. */
+        fun onBudsSettings()
         /** A single / double / triple tap on a bud. */
         fun onTap(left: Boolean, count: Int)
     }
@@ -370,6 +372,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
                     lastPlacement = m.payload[6].toInt() and 0xFF
                     AppState.touchLocked = e.touchLocked
                     AppState.holdIsOther = e.touchL == BudsProtocol.TOUCH_OTHER_L || e.touchL == BudsProtocol.TOUCH_OTHER_R
+                    listener.onBudsSettings()
                     AppState.detail("Buds status: revision ${e.status.revision}, EQ ${BudsProtocol.EQ_PRESETS.getOrElse(e.equalizer) { "?" }}, " +
                         "ANC ${if (e.anc) "on" else "off"}, case ${e.status.batteryCase?.let { "$it%" } ?: "not available"}")
                     updateBatteryText()

@@ -500,6 +500,22 @@ class GestureService : Service(), BudsLink.Listener {
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
     override fun onTouchSignal() { detector.touched() }
 
+    override fun onBudsSettings() { main.post { restoreTouchChoice() } }
+
+    /** Put this pair's touch & hold back to what was chosen for it, e.g. if a call ended while
+     *  the buds were away and they still had "Other" from it. */
+    private fun restoreTouchChoice() {
+        if (AppState.callState != CallState.IDLE) return
+        val dev = AppState.deviceName
+        val pending = settings.touchToRestore?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+        val want = settings.touchPref(dev) ?: pending ?: return
+        if (want.first == Buds.touchL && want.second == Buds.touchR) { settings.touchToRestore = null; return }
+        if (link.setTouchOptions(want.first, want.second)) {
+            settings.touchToRestore = null
+            AppState.log("Touch & hold set back to ${Buds.touchLabel(want.first)} for $dev")
+        }
+    }
+
     override fun onTap(left: Boolean, count: Int) { main.post { handleTap(if (left) "left" else "right", count) } }
 
     /** Double tap during a call ends it – for WhatsApp too (the buds' own double tap only reaches
