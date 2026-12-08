@@ -533,7 +533,8 @@ class GestureService : Service(), BudsLink.Listener {
     /** Put this pair's touch & hold back to what was chosen for it, e.g. if a call ended while
      *  the buds were away and they still had "Other" from it. */
     private fun restoreTouchChoice() {
-        if (AppState.callState != CallState.IDLE) return
+        // buds connected during a call: switch touch & hold for the call now
+        if (AppState.callState != CallState.IDLE) { updateHoldForCall(AppState.callState); return }
         val dev = AppState.deviceName
         val pending = settings.touchToRestore?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
         val want = settings.touchPref(dev) ?: pending ?: return
