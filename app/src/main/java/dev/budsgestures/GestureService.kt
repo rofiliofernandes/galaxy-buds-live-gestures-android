@@ -534,9 +534,12 @@ class GestureService : Service(), BudsLink.Listener {
     private fun handleTap(side: String, count: Int) {
         val what = when (count) { 1 -> "Tap"; 2 -> "Double tap"; else -> "Triple tap" }
         AppState.detail("$what ($side)")
-        if (count != 2 || AppState.callState != CallState.IN_CALL || !settings.doubleTapEnds) return
-        if (settings.testMode) { AppState.log("Double tap ($side) – would hang up (test mode)"); return }
-        val res = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
+        val state = AppState.callState
+        if (count != 2 || state == CallState.IDLE || !settings.doubleTapEnds) return
+        val ringing = state == CallState.RINGING
+        if (settings.testMode) { AppState.log("Double tap ($side) – would ${if (ringing) "decline" else "hang up"} (test mode)"); return }
+        val l = CallNotificationListener.instance
+        val res = (if (ringing) l?.decline() else l?.hangUp()) ?: "Couldn't end the call (notification access off)"
         AppState.log("Double tap ($side) → $res")
         updateNotification(res)
     }
