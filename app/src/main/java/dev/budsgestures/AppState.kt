@@ -146,8 +146,8 @@ class Settings(ctx: Context) {
 
     /** Touch & hold ("Other" mode) declines a ringing WhatsApp / app call. */
     var holdDeclines: Boolean
-        get() = p.getBoolean("holdDeclines", true)
-        set(v) = p.edit().putBoolean("holdDeclines", v).apply()
+        get() = p.getBoolean("holdDeclines2", false)     // off: touch & hold stays for volume
+        set(v) = p.edit().putBoolean("holdDeclines2", v).apply()
 
     /** In a call: tilt head left (hold) -> beep -> nod = hang up */
     /** Last case battery reading for a pair, and when (the case only reports with a bud inside). */
@@ -168,8 +168,8 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("doubleTapEnds", v).apply()
 
     var holdEndsCalls: Boolean
-        get() = p.getBoolean("holdEndsCalls", true)
-        set(v) = p.edit().putBoolean("holdEndsCalls", v).apply()
+        get() = p.getBoolean("holdEndsCalls2", false)    // off: double tap ends calls, hold stays for volume
+        set(v) = p.edit().putBoolean("holdEndsCalls2", v).apply()
 
     /** Touch & hold options to put back after a call ("left,right"), or null. */
     var touchToRestore: String?     // per pair, like everything about the buds themselves
