@@ -279,6 +279,7 @@ class GestureDetector(
         val q = normQ(doubleArrayOf(w, x, y, z))
         checkDrift(t, q)
         if (drifting) {
+            why("the sensor was spinning")
             // Start afresh once it settles: nothing measured during the drift counts
             fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
             nod.reset(); shake.reset()
@@ -299,6 +300,7 @@ class GestureDetector(
             settleUntil = maxOf(settleUntil, t + 1.0)
         }
         if (t < settleUntil) {
+            why("settling after a touch")
             fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
@@ -337,6 +339,7 @@ class GestureDetector(
         val r = rotVec(rel(fastBase!!, q))
         nod.update(t, dot(r, nodAxis), window)
         shake.update(t, dot(r, upAxis), window)
+        if (mode != Mode.IN_CALL) { nodWatch.watch(t); shakeWatch.watch(t) }
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
         if (abs(tiltAngle) > maxTilt && tiltSince.isNaN() && mode == Mode.IN_CALL) {
             // Not a head tilt: the resting pose is wrong (seen after the sensor spun – it read
@@ -348,11 +351,11 @@ class GestureDetector(
 
         // A drift that's building up but not confirmed yet: don't trust anything either
         if (spinStarting) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
-        if (t < driftBlockedUntil) return null
+        if (t < driftBlockedUntil) { why("the head was turning one way (spin check)"); return null }
         // The pause after a nod or shake stops its own bounce-back counting as another one.
         // It doesn't apply to tilting in a call, so you can tilt to hang up straight after
         // nodding to answer.
-        if (t < blockedUntil && mode != Mode.IN_CALL) return null
+        if (t < blockedUntil && mode != Mode.IN_CALL) { why("just after another gesture"); return null }
 
         return when (mode) {
             Mode.IN_CALL -> inCall(t)
@@ -367,6 +370,11 @@ class GestureDetector(
                 // Slow posture changes, chewing or looking around don't add up to that.
                 val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.quickReturnsInWindow() >= 2)
                 val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t) else shake.alternatingSwings() >= 3
+                if (lastGesture == Gesture.NOD && t < sameUntil) nodWatch.why("too soon after the last nod")
+                if (lastGesture == Gesture.SHAKE && t < sameUntil) shakeWatch.why("too soon after the last shake")
+                if (tilted) nodWatch.why("looked like a head tilt")
+                if (nodReady && nod.strength() < shake.strength()) nodWatch.why("more turning than nodding")
+                if (shakeReady && shake.strength() < nod.strength()) shakeWatch.why("more nodding than turning")
                 when {
                     nodReady && nod.strength() >= shake.strength() -> fire(t, Gesture.NOD)
                     shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
@@ -419,6 +427,7 @@ class GestureDetector(
 
     private fun fire(t: Double, g: Gesture): Gesture {
         nod.reset(); shake.reset()
+        if (g == Gesture.NOD || g == Gesture.SHAKE) { nodWatch.cancel(); shakeWatch.cancel() }
         // The full pause only stops the *same* gesture repeating (a shake's bounce-back being
         // read as a second shake). Switching to the other one – pausing by mistake and nodding
         // straight away to play again – only waits for the head to settle.
@@ -426,6 +435,48 @@ class GestureDetector(
         if (g == Gesture.NOD || g == Gesture.SHAKE) { lastGesture = g; sameUntil = t + cooldown }
         return g
     }
+    // ------------------------------------------------------------ near misses (for the log)
+    //
+    // A nod or shake that wasn't counted leaves no trace in the log, so "nodding does nothing"
+    // can't be looked into. Each move past the threshold is watched, and if no gesture
+    // follows, the reasons it didn't count are reported once.
+
+    /** A move that looked like a nod or shake but didn't count, with why (read and cleared by the service). */
+    var nearMiss: String? = null
+
+    private fun why(r: String) { nodWatch.why(r); shakeWatch.why(r) }
+
+    private inner class Watch(val name: String, val axis: Axis, val turnsBoth: Boolean) {
+        private var start = Double.NaN; private var peak = 0.0; private var back = Double.NaN
+        private var sawPos = false; private var sawNeg = false
+        private val reasons = linkedSetOf<String>()
+        fun why(r: String) { if (!start.isNaN()) reasons += r }
+        fun cancel() { start = Double.NaN }
+        fun watch(t: Double) {
+            val d = axis.dev
+            if (start.isNaN()) {
+                if (abs(d) > axis.t) { start = t; peak = abs(d); back = Double.NaN; reasons.clear(); sawPos = d > 0; sawNeg = d < 0 }
+                return
+            }
+            peak = maxOf(peak, abs(d))
+            if (d > axis.t) sawPos = true
+            if (d < -axis.t) sawNeg = true
+            if (back.isNaN() && abs(d) < axis.t * 0.4) back = t - start
+            if (t - start < 1.5) return
+            val shape = when {
+                turnsBoth && !(sawPos && sawNeg) -> "only turned one way"
+                !turnsBoth && back.isNaN() -> "head didn't come back (still %.2f)".format(abs(d))
+                !turnsBoth && back > 0.9 -> "came back too slowly (%.1f s)".format(back)
+                else -> null
+            }
+            val all = listOfNotNull(shape) + reasons
+            nearMiss = "$name not counted: ${all.ifEmpty { listOf("no clear reason") }.joinToString(", ")} – moved %.2f (needs %.2f)".format(peak, axis.t)
+            start = Double.NaN
+        }
+    }
+    private val nodWatch = Watch("Nod", nod, false)
+    private val shakeWatch = Watch("Shake", shake, true)
+
     private var lastGesture: Gesture? = null
     private var sameUntil = 0.0
 

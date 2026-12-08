@@ -587,6 +587,22 @@ class LogicTest {
         assertTrue("shaking was taken for a spinning sensor", !everDrifting)
     }
 
+    @Test fun glanceIsReportedAsNearMiss() {
+        // looking to one side and back isn't a shake, but the log says why
+        val det = GestureDetector(); val glance = dip(3.0, 1, 0.6, 0.8)
+        var miss: String? = null; val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < 8.0) {
+            val t = i / 20.0; val q = pose(glance(t), 0.0, 0.0)
+            det.feed(t, q[1], q[2], q[3], q[0], S)?.let { out += it }
+            det.nearMiss?.let { miss = it; det.nearMiss = null }
+            i++
+        }
+        println("  $miss")
+        assertTrue("glance counted: $out", out.isEmpty())
+        assertTrue("no near miss reported", miss?.startsWith("Shake not counted: only turned one way") == true)
+    }
+
     private fun hex(s: String) = s.split(" ").map { it.toInt(16).toByte() }.toByteArray()
 
     @Test fun tapsDecodedFromRealSignals() {

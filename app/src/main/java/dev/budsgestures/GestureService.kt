@@ -426,6 +426,11 @@ class GestureService : Service(), BudsLink.Listener {
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
+        detector.nearMiss?.let { miss ->
+            detector.nearMiss = null
+            // only while music isn't playing for nods (that's when a nod should do something)
+            if (!miss.startsWith("Nod") || CallNotificationListener.instance?.isPlaying() != true) AppState.detail(miss)
+        }
         if (!loggedAxes && detector.orientation != null && ++axesSamples > 40) {
             loggedAxes = true
             AppState.detail("Head axes: ${detector.axesSource} (built-in fit %.2f, up %s)".format(
