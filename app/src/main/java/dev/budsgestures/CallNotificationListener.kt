@@ -217,6 +217,14 @@ class CallNotificationListener : NotificationListenerService() {
     /** Any music / video app with a player the phone can see. */
     fun hasPlayers(): Boolean = controllers().isNotEmpty()
 
+    /** Each player's state right now (app → PlaybackState), to see what a button press changed. */
+    fun sessionStates(): Map<String, Int> = controllers().associate { it.packageName to (it.playbackState?.state ?: PlaybackState.STATE_NONE) }
+
+    /** Pause these apps (one that a tap on the buds started by mistake). */
+    fun pausePackages(pkgs: Collection<String>) = controllers()
+        .filter { it.packageName in pkgs && it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        .forEach { it.transportControls.pause() }
+
     fun isPlaying(): Boolean = controllers().any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 
     fun play(): String {

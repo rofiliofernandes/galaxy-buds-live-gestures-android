@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Battery of your Galaxy Buds and case, with a noise-cancelling button</string>
+    <string name="screen_tap_description">Lets a tap on your Galaxy Buds pause and play YouTube Shorts and Instagram Reels, by tapping the middle of the screen for you. It only checks which app is in front and only taps in those two apps; it doesn\'t read what\'s on screen.</string>
 </resources>

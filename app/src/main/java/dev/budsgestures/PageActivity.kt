@@ -146,6 +146,16 @@ class PageActivity : Activity() {
             "(left down, right up), also in calls. \"Other\" lets this app decide what a hold does (below) – the buds " +
             "only send one signal per hold then, so it's better for lock, assistant or declining WhatsApp calls."))
 
+        root.addView(ui.sectionLabel("YouTube Shorts & Instagram Reels"))
+        root.addView(ui.card(
+            ui.actionRow("Tap to pause Shorts & Reels", sub = {
+                if (ScreenTapService.instance != null) "On – a tap on either bud pauses and plays"
+                else "Off – tap here, then turn on \"Buds Gestures – tap for Shorts & Reels\""
+            }) { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+        ))
+        root.addView(ui.note("Shorts and Reels ignore the buds' play/pause, so the app taps the middle of the screen for you – " +
+            "only in YouTube and Instagram, only with the screen on. It uses Accessibility, which only tells it which app is open."))
+
         root.addView(ui.sectionLabel("This app's hold actions (\"Other\")"))
         val actions = HoldAction.entries
         root.addView(ui.card(

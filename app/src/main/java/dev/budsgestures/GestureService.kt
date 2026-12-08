@@ -535,6 +535,7 @@ class GestureService : Service(), BudsLink.Listener {
         val what = when (count) { 1 -> "Tap"; 2 -> "Double tap"; else -> "Triple tap" }
         AppState.detail("$what ($side)")
         val state = AppState.callState
+        if (count == 1 && state == CallState.IDLE) tapForShortVideo()
         if (count != 2 || state == CallState.IDLE || !settings.doubleTapEnds) return
         val ringing = state == CallState.RINGING
         if (settings.testMode) { AppState.log("Double tap ($side) – would ${if (ringing) "decline" else "hang up"} (test mode)"); return }
@@ -542,6 +543,27 @@ class GestureService : Service(), BudsLink.Listener {
         val res = (if (ringing) l?.decline() else l?.hangUp()) ?: "Couldn't end the call (notification access off)"
         AppState.log("Double tap ($side) → $res")
         updateNotification(res)
+    }
+
+    /** Single tap in YouTube Shorts / Instagram Reels: the buds' play/pause press doesn't reach
+     *  them, so tap the screen instead. Wait a moment first: if the press did pause / play the
+     *  app (a normal YouTube video), leave it; if it started some other player by mistake
+     *  (Spotify, say), pause that again. */
+    private fun tapForShortVideo() {
+        val screen = ScreenTapService.instance ?: return
+        val app = screen.shortVideoAppInFront() ?: return
+        val l = CallNotificationListener.instance
+        val before = l?.sessionStates() ?: emptyMap()
+        main.postDelayed({
+            if (screen.shortVideoAppInFront() != app) return@postDelayed
+            val after = l?.sessionStates() ?: emptyMap()
+            val started = after.filter { (pkg, st) -> pkg != app && st == android.media.session.PlaybackState.STATE_PLAYING &&
+                before[pkg] != android.media.session.PlaybackState.STATE_PLAYING }.keys
+            if (started.isNotEmpty()) { l?.pausePackages(started); AppState.detail("Tap started ${started.joinToString()} – paused it again") }
+            if (after[app] != before[app]) { AppState.detail("Tap → ${l?.appLabel(app)} handled it itself"); return@postDelayed }
+            val ok = screen.tapMiddle()
+            AppState.log("Tap → ${if (ok) "tapped the screen" else "couldn't tap the screen"} (${l?.appLabel(app) ?: app})")
+        }, 500)
     }
 
     // ---------------------------------------------------- head gestures (main thread)
