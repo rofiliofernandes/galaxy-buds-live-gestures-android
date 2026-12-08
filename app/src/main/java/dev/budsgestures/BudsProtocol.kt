@@ -298,13 +298,4 @@ object BudsProtocol {
         if ((p[11].toInt() and 0xFF) ushr 5 != kind) return null
         return Tap(left = p[0].toInt() == 0, count = kind)
     }
-
-    /** A touch & hold, from message 45: kind 5 comes about half a second after the finger goes
-     *  down (kind 4 is only "touched", which also happens when adjusting a bud). Returns the side
-     *  (true = left), or null. The buds send this whatever touch & hold is set to. */
-    fun parseHold(p: ByteArray): Boolean? {
-        if (p.size < 12) return null
-        if ((p[1].toInt() and 0xFF) != 5 || (p[11].toInt() and 0xFF) ushr 5 != 4) return null
-        return p[0].toInt() == 0
-    }
 }

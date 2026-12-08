@@ -507,25 +507,7 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
 
-    override fun onTouchAndHold(side: String) { main.post { if (!recentHold()) onHold(side) } }
-
-    /** In a call the "Other" message doesn't always come (WhatsApp call, 7 Dec 21:46: the hold
-     *  arrived only as message 45), so a hold seen there ends / declines the call too. Outside
-     *  calls it's left to the buds' own setting, so Volume isn't changed twice. */
-    override fun onHoldSignal(left: Boolean) {
-        main.post {
-            val s = AppState.callState
-            val forCall = (s == CallState.IN_CALL && settings.holdEndsCalls) || (s == CallState.RINGING && settings.holdDeclines)
-            if (forCall && !recentHold()) onHold(if (left) "left" else "right")
-        }
-    }
-    private var lastHoldMs = 0L
-    private fun recentHold(): Boolean {
-        val t = SystemClock.elapsedRealtime()
-        val recent = t - lastHoldMs < 2000
-        if (!recent) lastHoldMs = t
-        return recent
-    }
+    override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
     override fun onTouchSignal() { detector.touched() }
 
     override fun onBudsSettings() { main.post { restoreTouchChoice() } }

@@ -597,11 +597,5 @@ class LogicTest {
         assertEquals(null, BudsProtocol.parseTap(hex("01 04 01 31 00 3f 70 00 00 2c 13 a0 05 01 40 00 01 00 00 da 43 eb 3a e4 e3")))
         assertEquals(null, BudsProtocol.parseTap(hex("01 05 01 31 00 3f 70 00 00 2c 13 80 05 01 40 00 01 00 00 da 43 eb 3a e4 e3")))
         assertEquals(null, BudsProtocol.parseTap(hex("01 07 01 31 00 02 a0 00 00 2c 13 e0 05 01 40 00 01 00 00 da 43 eb 3a 1c e3")))
-        // touch & hold: kind 5 only (4 = just touched, 7 = later stage)
-        assertEquals(true, BudsProtocol.parseHold(hex("00 05 01 31 00 8d cf 53 56 2c 13 80 05 01 40 00 01 00 00 da 43 eb 3a 34 e4")))
-        assertEquals(false, BudsProtocol.parseHold(hex("01 05 01 31 00 3f 70 00 00 2c 13 80 05 01 0b 00 01 00 00 da 43 eb 3a 1c e3")))
-        assertEquals(null, BudsProtocol.parseHold(hex("00 04 01 31 00 8d cf 53 56 2c 13 a0 05 01 40 00 01 00 00 da 43 eb 3a 34 e4")))
-        assertEquals(null, BudsProtocol.parseHold(hex("01 07 01 31 00 3f 70 00 00 2c 13 e0 05 01 40 00 02 00 00 da 43 eb 3a 0c e4")))
-        assertEquals(null, BudsProtocol.parseHold(hex("01 01 01 00 00 00 00 00 00 2c 13 20 20 01 64 01 51 00 3c 00 00 00 00 00 00")))
     }
 }
