@@ -587,6 +587,35 @@ class LogicTest {
         assertTrue("shaking was taken for a spinning sensor", !everDrifting)
     }
 
+    // Walking: the head bobs up and down with each step (~1.8 steps/s), sways side to side with
+    // each stride, and the body slowly turns along the path.
+    private fun walkNod(t: Double) = 0.07 * sin(2 * PI * 1.8 * t) + 0.04 * sin(2 * PI * 0.37 * t)
+    private fun walkTurn(t: Double) = 0.12 * sin(2 * PI * 0.9 * t) + 0.25 * sin(2 * PI * 0.05 * t)
+
+    private fun walkingTrials(gesture: (Double) -> Pair<Double, Double>): Int =
+        (0 until 10).count { k ->
+            val g0 = 8.0 + k * 0.13
+            val out = run(14.0, S,
+                turn = { t -> walkTurn(t) + gesture(t - g0).first },
+                nod = { t -> walkNod(t) + gesture(t - g0).second })
+            val want = if (gesture(0.25).second != 0.0) NOD else SHAKE
+            out.contains(want)
+        }
+
+    @Test fun nodWhileWalking() {
+        val nod = dip(0.0, 1, 0.30, 0.55)
+        val n = walkingTrials { t -> 0.0 to nod(t) }
+        println("  nods caught while walking: $n/10")
+        assertTrue("only $n/10 nods caught while walking", n >= 8)
+    }
+
+    @Test fun shakeWhileWalking() {
+        val sh = osc(0.0, 1, 0.5, 0.6)
+        val n = walkingTrials { t -> sh(t) to 0.0 }
+        println("  shakes caught while walking: $n/10")
+        assertTrue("only $n/10 shakes caught while walking", n >= 8)
+    }
+
     @Test fun glanceIsReportedAsNearMiss() {
         // looking to one side and back isn't a shake, but the log says why
         val det = GestureDetector(); val glance = dip(3.0, 1, 0.6, 0.8)
@@ -601,6 +630,11 @@ class LogicTest {
         println("  $miss")
         assertTrue("glance counted: $out", out.isEmpty())
         assertTrue("no near miss reported", miss?.startsWith("Shake not counted: only turned one way") == true)
+    }
+
+    @Test fun walkingAloneIsNoGesture() {
+        val out = run(60.0, S, turn = ::walkTurn, nod = ::walkNod)
+        assertTrue("walking made $out", out.isEmpty())
     }
 
     private fun hex(s: String) = s.split(" ").map { it.toInt(16).toByte() }.toByteArray()
