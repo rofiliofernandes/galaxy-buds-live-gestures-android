@@ -39,6 +39,8 @@ class GestureDetector(
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
+        const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
+        const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
         // Head axes in the sensor frame, from the user's measurements, made mutually
         // perpendicular (real head axes are), starting from the cleanest one (turn).
@@ -188,6 +190,45 @@ class GestureDetector(
         return -atan2(dot(c, l), dot(ref, now))
     }
 
+    // ------------------------------------------------------------ steady turning
+    //
+    // While walking, the buds report the head turning steadily one way for seconds at a time
+    // (body turning along the path, or the sensor drifting): 1–2 rad in the 9 Dec log, so
+    // almost every shake was "only one way" and nods "came back too slowly". The average
+    // turning rate over the last ~1.5 s is followed, and when it's clearly more than a still
+    // head, the resting pose turns along with it. Nods and shakes go there and back, so they
+    // hardly move the average.
+
+    private val rate = DoubleArray(3)
+    private val steady = DoubleArray(3)
+    private var steadyRate = 0.0
+    /** How long the head has kept turning the same way (walking along a bend, or sensor drift). */
+    private var steadyFor = 0.0
+    private val steadyDir = DoubleArray(3)
+
+    private fun followSteadyTurn(d: DoubleArray, dt: Double) {
+        if (dt <= 0.0 || dt > 0.3) { rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0; return }
+        val k = min(1.0, dt / STEADY_RATE_SECONDS)
+        for (i in 0..2) rate[i] += (d[i] / dt - rate[i]) * k
+        val m = sqrt(dot(rate, rate))
+        steadyRate = m
+        // same way as a second ago? (looking left then right to cross a road isn't)
+        if (m > STEADY_MIN && dot(rate, steadyDir) > 0.7 * m * sqrt(dot(steadyDir, steadyDir))) steadyFor += dt
+        else if (m <= STEADY_MIN) steadyFor = 0.0
+        else { steadyFor = 0.0; for (i in 0..2) steadyDir[i] = rate[i] }
+        for (i in 0..2) steadyDir[i] += (rate[i] - steadyDir[i]) * min(1.0, dt / 1.0)
+        // all of it once clearly turning (a still head's jitter and a nod's average stay below)
+        val f = ((m - STEADY_MIN) / STEADY_MIN).coerceIn(0.0, 1.0)
+        for (i in 0..2) steady[i] = rate[i] * f
+    }
+
+    private fun expQ(v: DoubleArray): DoubleArray {
+        val a = sqrt(dot(v, v))
+        if (a < 1e-12) return doubleArrayOf(1.0, 0.0, 0.0, 0.0)
+        val s = kotlin.math.sin(a / 2) / a
+        return doubleArrayOf(kotlin.math.cos(a / 2), v[0] * s, v[1] * s, v[2] * s)
+    }
+
     private var settleUntil = 0.0
     @Volatile private var touchPending = false
     private var cancelPending = false
@@ -282,6 +323,7 @@ class GestureDetector(
             why("the sensor was spinning")
             // Start afresh once it settles: nothing measured during the drift counts
             fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
+            rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
             tiltSince = Double.NaN; ticks = 0; lastUntilted = Double.NEGATIVE_INFINITY
@@ -302,6 +344,7 @@ class GestureDetector(
         if (t < settleUntil) {
             why("settling after a touch")
             fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
+            rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
             tiltSince = Double.NaN; ticks = 0; lastUntilted = t
@@ -313,6 +356,7 @@ class GestureDetector(
         // to alternate between two slightly different readings), which at 50 samples/s looks
         // like 0.7 rad/s of "movement" even when perfectly still. So measure the speed over
         // the last ~150 ms instead of between neighbouring samples: jitter cancels out there.
+        followSteadyTurn(rotVec(rel(prevQ!!, q)), dt)
         history.addLast(t to q)
         while (history.size > 2 && t - history.first().first > SPEED_SPAN) history.removeFirst()
         val (t0, q0) = history.first()
@@ -324,7 +368,8 @@ class GestureDetector(
         // slowly and then fades while you hold it, and gets cancelled (seen in a real call).
         val holdingTilt = !tiltSince.isNaN() || abs(tiltAngle) > tiltThreshold * 0.4
         holdingTiltNow = holdingTilt; lastDt = dt
-        if (speed < 0.35) {
+        // a steady turn (walking) isn't "moving" here: the pose catches up with it as when still
+        if (speed - sqrt(dot(steady, steady)) < 0.35) {
             fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
             slowBase = toward(slowBase!!, q, min(1.0, dt / (if (holdingTilt) 60.0 else 8.0)))
         } else {
@@ -335,6 +380,10 @@ class GestureDetector(
             slowBase = toward(slowBase!!, q, min(1.0, dt / (if (holdingTilt) 60.0 else 20.0)))
         }
 
+        // move the resting pose along with any steady turn (walking), so only the quick
+        // back-and-forth of a nod or shake is left
+        if (steady[0] != 0.0 || steady[1] != 0.0 || steady[2] != 0.0)
+            fastBase = normQ(mul(fastBase!!, expQ(DoubleArray(3) { steady[it] * dt })))
         updateAxes(slowBase!!)
         val r = rotVec(rel(fastBase!!, q))
         nod.update(t, dot(r, nodAxis), window)
@@ -351,7 +400,7 @@ class GestureDetector(
 
         // A drift that's building up but not confirmed yet: don't trust anything either
         if (spinStarting) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
-        if (t < driftBlockedUntil) { why("the head was turning one way (spin check)"); return null }
+        if (t < driftBlockedUntil && steadyRate < STEADY_MIN) { why("the head was turning one way (spin check)"); return null }
         // The pause after a nod or shake stops its own bounce-back counting as another one.
         // It doesn't apply to tilting in a call, so you can tilt to hang up straight after
         // nodding to answer.
@@ -369,14 +418,15 @@ class GestureDetector(
                 // straight back, or a shake that swings left-right-left (or right-left-right).
                 // Slow posture changes, chewing or looking around don't add up to that.
                 val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.quickReturnsInWindow() >= 2)
-                val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t) else shake.alternatingSwings() >= 3
+                val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t, offCentre = steadyFor > 2.0) else shake.alternatingSwings() >= 3
                 if (lastGesture == Gesture.NOD && t < sameUntil) nodWatch.why("too soon after the last nod")
                 if (lastGesture == Gesture.SHAKE && t < sameUntil) shakeWatch.why("too soon after the last shake")
                 if (tilted) nodWatch.why("looked like a head tilt")
                 if (nodReady && nod.strength() < shake.strength()) nodWatch.why("more turning than nodding")
                 if (shakeReady && shake.strength() < nod.strength()) shakeWatch.why("more nodding than turning")
                 when {
-                    nodReady && nod.strength() >= shake.strength() -> fire(t, Gesture.NOD)
+                    // while turning steadily the leftover turn isn't a shake: a nod only gives way to a real one
+                    nodReady && (nod.strength() >= shake.strength() || (steadyFor > 2.0 && !shakeReady)) -> fire(t, Gesture.NOD)
                     shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
                     else -> null
                 }
@@ -526,6 +576,7 @@ class GestureDetector(
         private val beats = ArrayDeque<Pair<Double, Int>>()
         private val returns = ArrayDeque<Double>()
         private val peaks = ArrayDeque<Pair<Double, Double>>()
+        private val values = ArrayDeque<Pair<Double, Double>>()
         var dev = 0.0
 
         fun update(now: Double, value: Double, window: Double) {
@@ -541,6 +592,8 @@ class GestureDetector(
                 dir = 0
             }
             peaks.addLast(now to abs(dev) / t)
+            values.addLast(now to dev)
+            while (values.isNotEmpty() && now - values.first().first > 1.0) values.removeFirst()
             while (beats.isNotEmpty() && now - beats.first().first > window) beats.removeFirst()
             while (returns.isNotEmpty() && now - returns.first() > window) returns.removeFirst()
             while (peaks.isNotEmpty() && now - peaks.first().first > window) peaks.removeFirst()
@@ -554,11 +607,26 @@ class GestureDetector(
             return best
         }
         fun quickReturns(now: Double) = returns.count { now - it <= 0.5 }
-        fun quickBothWays(now: Double): Boolean {
+        fun quickBothWays(now: Double, offCentre: Boolean = false): Boolean {
             val recent = beats.filter { now - it.first <= 1.0 }
-            return recent.any { it.second > 0 } && recent.any { it.second < 0 }
+            return (recent.any { it.second > 0 } && recent.any { it.second < 0 }) || (offCentre && bigSwing())
+        }
+        /** Left and right within the last second, when the head isn't back in the middle (while
+         *  walking the resting pose lags a little): a swing of more than twice the threshold
+         *  that goes at least half the threshold past the middle on the other side, and comes
+         *  back – looking to one side and back doesn't go past the middle. */
+        private fun bigSwing(): Boolean {
+            if (values.size < 3) return false
+            val hi = values.maxByOrNull { it.second }!!; val lo = values.minByOrNull { it.second }!!
+            if (hi.second - lo.second < 2.2 * t || hi.second < 0.5 * t && lo.second > -0.5 * t) return false
+            if (hi.second > 0.5 * t && lo.second < -0.5 * t) {
+                // came back from the later extreme by at least the threshold
+                val last = if (hi.first > lo.first) hi else lo
+                return abs(dev - last.second) > t
+            }
+            return false
         }
         fun strength() = peaks.maxOfOrNull { it.second } ?: 0.0
-        fun reset() { beats.clear(); returns.clear(); peaks.clear(); dir = 0 }
+        fun reset() { beats.clear(); returns.clear(); peaks.clear(); values.clear(); dir = 0 }
     }
 }
