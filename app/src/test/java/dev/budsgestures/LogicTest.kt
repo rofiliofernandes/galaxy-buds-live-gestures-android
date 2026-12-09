@@ -632,6 +632,51 @@ class LogicTest {
         assertTrue("no near miss reported", miss?.startsWith("Shake not counted: only turned one way") == true)
     }
 
+    // As in the 9 Dec log: walking while the buds report the head turning one way in bursts
+    // (1 rad/s for 4 s, then 2 s straight – 8 s on end is the sensor fault, caught separately).
+    private fun bursts(t: Double, r: Double): Double { val c = kotlin.math.floor(t / 6.0); val p = t - c * 6.0; return r * (c * 4.0 + minOf(p, 4.0)) }
+
+    /** Turned by [big] (radians, can be several turns), then the small walk / gesture moves. */
+    private fun runTurning(dur: Double, big: (Double) -> Double, turn: (Double) -> Double, nod: (Double) -> Double): List<GestureDetector.Gesture> {
+        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
+        det.setUpright(GestureDetector.upOf(base))
+        var i = 0
+        while (i / 20.0 < dur) {
+            val t = i / 20.0
+            val small = pose(turn(t), nod(t), 0.0)            // base × small moves
+            val conjBase = doubleArrayOf(base[0], -base[1], -base[2], -base[3])
+            val q = mulQ(mulQ(base, axisAngle(GestureDetector.TURN_LEFT, big(t))), mulQ(conjBase, small))
+            det.feed(t, q[1], q[2], q[3], q[0], S)?.let { out += it }
+            i++
+        }
+        return out
+    }
+
+    @Test fun shakeWhileTurningSteadily() {
+        val sh = osc(0.0, 1, 0.5, 0.6)
+        val n = (0 until 10).count { k ->
+            val g0 = 7.0 + k * 0.29
+            runTurning(14.0, { bursts(it, 1.0) }, { t -> walkTurn(t) + sh(t - g0) }, ::walkNod).contains(SHAKE)
+        }
+        println("  shakes caught while turning steadily: $n/10")
+        assertTrue("only $n/10", n >= 8)
+    }
+
+    @Test fun nodWhileTurningSteadily() {
+        val nd = dip(0.0, 1, 0.30, 0.55)
+        val n = (0 until 10).count { k ->
+            val g0 = 7.0 + k * 0.29
+            runTurning(14.0, { bursts(it, 1.0) }, ::walkTurn, { t -> walkNod(t) + nd(t - g0) }).contains(NOD)
+        }
+        println("  nods caught while turning steadily: $n/10")
+        assertTrue("only $n/10", n >= 8)
+    }
+
+    @Test fun turningSteadilyIsNoGesture() {
+        val out = runTurning(60.0, { bursts(it, 1.0) }, ::walkTurn, ::walkNod)
+        assertTrue("steady turning made $out", out.isEmpty())
+    }
+
     @Test fun walkingAloneIsNoGesture() {
         val out = run(60.0, S, turn = ::walkTurn, nod = ::walkNod)
         assertTrue("walking made $out", out.isEmpty())
