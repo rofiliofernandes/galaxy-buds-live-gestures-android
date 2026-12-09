@@ -250,8 +250,60 @@ class GestureService : Service(), BudsLink.Listener {
      *  progress, a music / video app open, or calibrating, practising or the Live readout.
      *  It used to stream all the time – even with head gestures switched off – which drained
      *  both buds (about 54 readings a second over Bluetooth). */
+    // ---------------------------------------------------- motion recording (for tuning)
+    //
+    // 60 s of the raw head-tracking data, saved to Downloads, so a missed nod or shake while
+    // walking can be looked at sample by sample. Same format as the test recordings:
+    // time ms, gesture (-1 none, 1 nod, 2 shake), w, x, y, z.
+
+    private var recording: StringBuilder? = null
+    private var recordStart = 0L
+    val isRecording get() = recording != null || recordPending
+
+    private var recordPending = false
+
+    fun startMotionRecording() {
+        if (isRecording) return
+        recordPending = true
+        updateSensor()
+        speaker().say("Recording starts in 5 seconds. Walk, and nod and shake as you normally would.")
+        AppState.log("Motion recording: starts in 5 s")
+        main.postDelayed({
+            recordPending = false
+            recording = StringBuilder(); recordStart = SystemClock.elapsedRealtime()
+            speaker().say("Recording")
+            main.postDelayed({ finishMotionRecording() }, 60_000)
+        }, 5_000)
+    }
+
+    private fun recordSample(q: FloatArray, g: GestureDetector.Gesture?) {
+        val sb = recording ?: return
+        val label = when (g) { GestureDetector.Gesture.NOD -> 1; GestureDetector.Gesture.SHAKE -> 2; else -> -1 }
+        sb.append(SystemClock.elapsedRealtime() - recordStart).append(',').append(label).append(',')
+            .append(q[3]).append(',').append(q[0]).append(',').append(q[1]).append(',').append(q[2]).append('\n')
+    }
+
+    private fun finishMotionRecording() {
+        val sb = recording ?: return
+        recording = null
+        updateSensor()
+        val name = "buds_motion_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".csv"
+        val ok = try {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/csv")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            uri != null && contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()); true } == true
+        } catch (e: Exception) { AppState.detail("Motion recording: ${e.message}"); false }
+        val lines = sb.count { it == '\n' }
+        if (ok) { AppState.log("Motion recording saved to Downloads: $name ($lines samples)"); speaker().say("Recording saved") }
+        else { AppState.log("Motion recording couldn't be saved"); speaker().say("Recording couldn't be saved") }
+    }
+
     fun updateSensor() {
-        val needed = calibrationListener != null || AppState.practiceState != null || AppState.gesturesPageVisible ||
+        val needed = isRecording || calibrationListener != null || AppState.practiceState != null || AppState.gesturesPageVisible ||
             (settings.gesturesOn && (AppState.callState != CallState.IDLE ||
                 CallNotificationListener.instance?.hasPlayers() != false))
         link.setSensorWanted(needed)
@@ -426,6 +478,7 @@ class GestureService : Service(), BudsLink.Listener {
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
+        recordSample(q, g)
         detector.nearMiss?.let { miss ->
             detector.nearMiss = null
             // only while music isn't playing for nods (that's when a nod should do something)

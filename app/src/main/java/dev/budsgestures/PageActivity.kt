@@ -206,6 +206,16 @@ class PageActivity : Activity() {
                 }
             },
         ))
+        root.addView(ui.card(
+            ui.actionRow("Record head movement (60 s)", sub = {
+                if (GestureService.instance?.isRecording == true) "Recording…" else "For fixing missed gestures – saved to Downloads, send it to the developer"
+            }) {
+                val svc = GestureService.instance
+                if (svc == null || !AppState.connection.startsWith("Connected")) { ui.toast("Connect your buds first"); return@actionRow }
+                svc.startMotionRecording()
+                ui.toast("Starts in 5 s – put your phone away and walk, nodding and shaking now and then")
+            },
+        ))
         root.addView(ui.sectionLabel("Gestures"))
         root.addView(ui.card(
             ui.switchRow("Head gestures", "Master switch – also in Quick settings on the home screen", get = { settings.gesturesOn }) {
