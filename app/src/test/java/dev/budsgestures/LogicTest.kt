@@ -185,6 +185,30 @@ class LogicTest {
         }
     }
 
+    // A quick lean to the right during the countdown cancels it, even a small one that leaves
+    // the head still tilted left, and straightening up afterwards doesn't start another.
+    @Test fun leaningRightCancelsTheCountdown() {
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.setHangUpSeconds(3)
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < 20.0) {
+            val t = i / 20.0; i++
+            // tilt left 0.5 at 3 s; at 4.6 s flinch right to 0.3 in 0.2 s; at 6 s back upright
+            val tilt = when {
+                t < 3.0 -> 0.0
+                t < 3.3 -> 0.5 * (t - 3.0) / 0.3
+                t < 4.6 -> 0.5
+                t < 4.8 -> 0.5 - 0.2 * (t - 4.6) / 0.2
+                t < 6.0 -> 0.3
+                t < 6.5 -> 0.3 * (1 - (t - 6.0) / 0.5)
+                else -> 0.0
+            }
+            val q = pose(0.0, 0.0, tilt)
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+        }
+        assertTrue("lean right: $out", out == listOf(TICK, CANCEL))
+    }
+
     @Test fun realTiltAfterReconnectStillHangsUp() {
         val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
         val out = mutableListOf<GestureDetector.Gesture>()
