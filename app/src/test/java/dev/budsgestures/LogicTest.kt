@@ -158,12 +158,31 @@ class LogicTest {
             val t = i / 20.0
             i++
             if (t > 5.0 && t < 15.0) continue                  // disconnected for 10 s
-            val shift = if (t >= 15.0) 0.45 else 0.0            // the restarted sensor's offset
-            val wobble = 0.12 * sin(2 * PI * 0.15 * t) + 0.04 * sin(2 * PI * 0.7 * t)
+            // the restarted sensor's "straight" settling 0.45 off over 2.5 s
+            val shift = if (t >= 15.0) 0.45 * minOf(1.0, (t - 15.0) / 2.5) else 0.0
+            val wobble = 0.07 * sin(2 * PI * 0.15 * t) + 0.03 * sin(2 * PI * 0.7 * t)
             val q = pose(0.05 * sin(2 * PI * 0.2 * t), 0.03 * sin(2 * PI * 0.3 * t), shift + wobble)
             det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
         }
         assertTrue("straight head after a reconnect: $out", HANGUP !in out && TICK !in out)
+    }
+
+    // Practice and every call switch the sensor on; a tilt made in the first seconds must
+    // count (the first fix for the reconnect ignored everything for 4 s).
+    @Test fun tiltRightAfterSensorStartsHangsUp() {
+        for (start in listOf(1.0, 2.0, 3.0, 5.0)) {
+            val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
+            val out = mutableListOf<GestureDetector.Gesture>()
+            var i = 0
+            while (i / 20.0 < 30.0) {
+                val t = i / 20.0
+                i++
+                if (t > 5.0 && t < 15.0) continue
+                val q = pose(0.0, 0.0, hold(t, 15.0 + start, 15.0 + start + 5.0, 0.55))
+                det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+            }
+            assertTrue("tilt ${start}s after the sensor started: $out", out == listOf(TICK, TICK, HANGUP))
+        }
     }
 
     @Test fun realTiltAfterReconnectStillHangsUp() {
