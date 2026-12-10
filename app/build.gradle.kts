@@ -17,20 +17,25 @@ android {
         versionName = "0.1.$run"
     }
 
-    // Always sign with the same key (kept in the repo), so a new APK installs over the old one
-    // instead of failing with "package conflicts with an existing package".
+    // The signing key is never in the repo: the GitHub build decodes it from the encrypted
+    // secrets SIGNING_KEYSTORE_BASE64 / SIGNING_PASSWORD into a temporary file and passes its
+    // path here. Without them (a fork, or a build on another computer) the build is signed
+    // with that computer's own debug key, which can't update the installed app.
+    val keystorePath = System.getenv("SIGNING_KEYSTORE_FILE")
+    val keystorePassword = System.getenv("SIGNING_PASSWORD")
+    val haveKey = !keystorePath.isNullOrBlank() && !keystorePassword.isNullOrBlank()
     signingConfigs {
-        create("fixed") {
-            storeFile = file("budsgestures.keystore")
-            storePassword = "budsgestures"
-            keyAlias = "budsgestures"
-            keyPassword = "budsgestures"
+        if (haveKey) create("release") {
+            storeFile = file(keystorePath!!)
+            storePassword = keystorePassword
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "budsgestures"
+            keyPassword = keystorePassword
         }
     }
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("fixed") }
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("fixed") }
+        debug { if (haveKey) signingConfig = signingConfigs.getByName("release") }
+        release { isMinifyEnabled = false; if (haveKey) signingConfig = signingConfigs.getByName("release") }
     }
 
     compileOptions {

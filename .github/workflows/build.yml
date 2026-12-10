@@ -19,7 +19,18 @@ jobs:
       - name: Unit tests
         run: gradle testDebugUnitTest --no-daemon
       - name: Build APK
-        run: gradle assembleDebug --no-daemon
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          else
+            echo "::warning::No signing key in the repo secrets – this APK can't update the installed app"
+          fi
+          gradle assembleDebug --no-daemon
+          rm -f "$RUNNER_TEMP/release.keystore"
       - uses: actions/upload-artifact@v4
         with:
           name: BudsGestures-apk
