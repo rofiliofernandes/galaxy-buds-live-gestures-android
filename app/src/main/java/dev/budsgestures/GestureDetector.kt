@@ -240,6 +240,7 @@ class GestureDetector(
     private var learnedUp: DoubleArray? = null
     private var holdingTiltNow = false
     private var partTiltSince = Double.NaN
+    private var freshUntil = 0.0
     private var lastDt = 0.0
 
     /** "Up" in the earbud's frame while the head was upright (recorded during calibration). */
@@ -336,8 +337,17 @@ class GestureDetector(
 
         // No samples for a while: the buds reconnected or the sensor restarted, and its idea of
         // "straight" can come back shifted (0.45 rad on 10 Dec, which hung a call up with the
-        // head straight). Measure from wherever the head is once the sensor has settled.
-        if (dt > 1.0) settleUntil = maxOf(settleUntil, t + 4.0)
+        // head straight). Start measuring from here, and for the next few seconds follow any
+        // slow creep while the sensor settles – but not a quick, deliberate tilt (ignoring
+        // everything for 4 s lost tilts made right after a practice or call started).
+        if (dt > 1.0) {
+            fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
+            rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
+            tiltSince = Double.NaN; ticks = 0; lastUntilted = t; tiltAngle = 0.0; partTiltSince = Double.NaN
+            nod.reset(); shake.reset()
+            freshUntil = t + 4.0
+            return null
+        }
 
         // Touching a bud (or the sensor just after a spin) moves the bud itself, which looks
         // like a head tilt – a call was hung up 2 s after adjusting a bud. Cancel any tilt in
@@ -381,7 +391,9 @@ class GestureDetector(
         // a steady turn (walking) isn't "moving" here: the pose catches up with it as when still
         if (speed - sqrt(dot(steady, steady)) < 0.35) {
             fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
-            slowBase = toward(slowBase!!, q, min(1.0, dt / (if (holdingTilt) 60.0 else 8.0)))
+            // just after the sensor restarted, a slow change is the sensor settling, not you
+            val settling = t < freshUntil && tiltSince.isNaN() && speed < 0.25
+            slowBase = toward(slowBase!!, q, min(1.0, dt / (if (settling) 0.3 else if (holdingTilt) 60.0 else 8.0)))
         } else {
             // Keep following slowly even while moving, so a slow drift or a change of posture
             // can never freeze the resting pose for good. Gestures last well under a second,
