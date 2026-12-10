@@ -882,30 +882,32 @@ class GestureService : Service(), BudsLink.Listener {
         when (settings.countdownLoudness) {
             0 -> beep(if (last) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, if (last) 250 else 150, stream, 90)
             else -> {
-                if (settings.countdownLoudness == 2 && !practice) boostCallVolume()
+                // practice too, so you can hear how loud it will be (music volume there)
+                if (settings.countdownLoudness == 2) boostVolume(stream)
                 // pips cut through speech better than a single soft beep
                 beep(if (last) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_CDMA_PIP, if (last) 600 else 400, stream, 100)
             }
         }
     }
 
-    private var savedCallVolume = -1
-    private val restoreCallVolume = Runnable {
-        if (savedCallVolume >= 0) {
-            try { (getSystemService(AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_VOICE_CALL, savedCallVolume, 0) } catch (_: Exception) {}
-            savedCallVolume = -1
+    private var savedVolume = -1
+    private var boostedStream = AudioManager.STREAM_VOICE_CALL
+    private val restoreVolume = Runnable {
+        if (savedVolume >= 0) {
+            try { (getSystemService(AUDIO_SERVICE) as AudioManager).setStreamVolume(boostedStream, savedVolume, 0) } catch (_: Exception) {}
+            savedVolume = -1
         }
     }
 
-    /** Call volume to full for a moment (the other person gets louder too, briefly). */
-    private fun boostCallVolume() {
+    /** Volume to full for a moment (in a call the other person gets louder too, briefly). */
+    private fun boostVolume(stream: Int) {
         try {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
-            if (savedCallVolume < 0) savedCallVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
-            am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0)
-            main.removeCallbacks(restoreCallVolume)
-            main.postDelayed(restoreCallVolume, 700)
-        } catch (e: Exception) { AppState.detail("Couldn't raise the call volume: ${e.message}") }
+            if (savedVolume < 0 || boostedStream != stream) { restoreVolume.run(); boostedStream = stream; savedVolume = am.getStreamVolume(stream) }
+            am.setStreamVolume(stream, am.getStreamMaxVolume(stream), 0)
+            main.removeCallbacks(restoreVolume)
+            main.postDelayed(restoreVolume, 700)
+        } catch (e: Exception) { AppState.detail("Couldn't raise the volume: ${e.message}") }
     }
 
     private fun beep(type: Int, ms: Int, stream: Int, volume: Int = 90) {
