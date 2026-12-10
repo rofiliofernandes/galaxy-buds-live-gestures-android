@@ -147,6 +147,40 @@ class LogicTest {
         assertEquals(listOf(TICK, TICK, TICK, TICK, HANGUP), out)
     }
 
+    // 10 Dec: the buds reconnected mid-call; the restarted sensor's "straight" was ~0.45 off,
+    // the app kept measuring from the old pose for over a minute, and a straight head with
+    // ordinary small movements hung the call up.
+    @Test fun reconnectedSensorDoesNotHangUp() {
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < 90.0) {
+            val t = i / 20.0
+            i++
+            if (t > 5.0 && t < 15.0) continue                  // disconnected for 10 s
+            val shift = if (t >= 15.0) 0.45 else 0.0            // the restarted sensor's offset
+            val wobble = 0.12 * sin(2 * PI * 0.15 * t) + 0.04 * sin(2 * PI * 0.7 * t)
+            val q = pose(0.05 * sin(2 * PI * 0.2 * t), 0.03 * sin(2 * PI * 0.3 * t), shift + wobble)
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+        }
+        assertTrue("straight head after a reconnect: $out", HANGUP !in out && TICK !in out)
+    }
+
+    @Test fun realTiltAfterReconnectStillHangsUp() {
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < 40.0) {
+            val t = i / 20.0
+            i++
+            if (t > 5.0 && t < 15.0) continue
+            val shift = if (t >= 15.0) 0.45 else 0.0
+            val q = pose(0.0, 0.0, shift + hold(t, 30.0, 35.0, 0.5))
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+        }
+        assertEquals(listOf(TICK, TICK, HANGUP), out)
+    }
+
     @Test fun holdingLongerStillHangsUpOnlyOnce() = assertEquals(listOf(TICK, TICK, HANGUP),
         run(14.0, C, tilt = { hold(it, 3.0, 11.0, 0.5) }))
 
