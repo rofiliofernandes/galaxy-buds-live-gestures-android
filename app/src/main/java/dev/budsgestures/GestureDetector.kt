@@ -239,6 +239,7 @@ class GestureDetector(
     private var uprightUp: DoubleArray? = null
     private var learnedUp: DoubleArray? = null
     private var holdingTiltNow = false
+    private var partTiltSince = Double.NaN
     private var lastDt = 0.0
 
     /** "Up" in the earbud's frame while the head was upright (recorded during calibration). */
@@ -333,6 +334,11 @@ class GestureDetector(
 
         if (fastBase == null) { fastBase = q; slowBase = q; prevQ = q; return null }
 
+        // No samples for a while: the buds reconnected or the sensor restarted, and its idea of
+        // "straight" can come back shifted (0.45 rad on 10 Dec, which hung a call up with the
+        // head straight). Measure from wherever the head is once the sensor has settled.
+        if (dt > 1.0) settleUntil = maxOf(settleUntil, t + 4.0)
+
         // Touching a bud (or the sensor just after a spin) moves the bud itself, which looks
         // like a head tilt – a call was hung up 2 s after adjusting a bud. Cancel any tilt in
         // progress and take the new position as the resting pose once it has settled.
@@ -366,7 +372,11 @@ class GestureDetector(
         // While the head is held tilted (e.g. to hang up), the upright pose the tilt is measured
         // from must stay put – otherwise it creeps towards the tilt, so the tilt builds up
         // slowly and then fades while you hold it, and gets cancelled (seen in a real call).
-        val holdingTilt = !tiltSince.isNaN() || abs(tiltAngle) > tiltThreshold * 0.4
+        // …but only while that's plausibly a tilt being made: an offset that just sits there
+        // for seconds is the resting pose being wrong, and it must catch up (10 Dec: stuck at
+        // 0.45 for over a minute after a reconnect).
+        if (abs(tiltAngle) > tiltThreshold * 0.4) { if (partTiltSince.isNaN()) partTiltSince = t } else partTiltSince = Double.NaN
+        val holdingTilt = !tiltSince.isNaN() || (!partTiltSince.isNaN() && t - partTiltSince < 4.0)
         holdingTiltNow = holdingTilt; lastDt = dt
         // a steady turn (walking) isn't "moving" here: the pose catches up with it as when still
         if (speed - sqrt(dot(steady, steady)) < 0.35) {
