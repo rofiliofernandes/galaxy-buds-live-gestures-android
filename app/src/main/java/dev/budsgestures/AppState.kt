@@ -188,6 +188,12 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("announceCalls", true)
         set(v) = p.edit().putBoolean("announceCalls", v).apply()
 
+    /** Hang-up countdown beep: 0 normal, 1 loud (longer double pips), 2 very loud (also turns
+     *  the call volume to full for each beep). */
+    var countdownLoudness: Int
+        get() = p.getInt("countdownLoudness", 1)
+        set(v) = p.edit().putInt("countdownLoudness", v.coerceIn(0, 2)).apply()
+
     var tiltHangUp: Boolean
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()

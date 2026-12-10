@@ -637,7 +637,7 @@ class GestureService : Service(), BudsLink.Listener {
                 val secs = detector.tiltSeconds
                 if (secs == 1) AppState.log("Head tilted left – keep holding to hang up")
                 AppState.detail("Tilt held $secs s")
-                beep(ToneGenerator.TONE_PROP_BEEP, 150, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
+                countdownBeep(practice, last = false)
                 if (practice) practiceEvent(PracticeEvent.TICK, secs)
                 return
             }
@@ -648,7 +648,7 @@ class GestureService : Service(), BudsLink.Listener {
             }
             GestureDetector.Gesture.TILT_HANGUP -> {
                 if (!settings.tiltHangUp && !practice) return
-                beep(ToneGenerator.TONE_PROP_BEEP2, 250, if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL)
+                countdownBeep(practice, last = true)
                 if (practice) {
                     AppState.log("Practice: tilt held – would hang up ✓"); endPractice()
                     practiceEvent(PracticeEvent.HUNG_UP); return
@@ -876,10 +876,42 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- sound & notification
 
-    private fun beep(type: Int, ms: Int, stream: Int) {
+    /** The hang-up countdown: loud enough to hear over the other person talking (Settings). */
+    private fun countdownBeep(practice: Boolean, last: Boolean) {
+        val stream = if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL
+        when (settings.countdownLoudness) {
+            0 -> beep(if (last) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, if (last) 250 else 150, stream, 90)
+            else -> {
+                if (settings.countdownLoudness == 2 && !practice) boostCallVolume()
+                // pips cut through speech better than a single soft beep
+                beep(if (last) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_CDMA_PIP, if (last) 600 else 400, stream, 100)
+            }
+        }
+    }
+
+    private var savedCallVolume = -1
+    private val restoreCallVolume = Runnable {
+        if (savedCallVolume >= 0) {
+            try { (getSystemService(AUDIO_SERVICE) as AudioManager).setStreamVolume(AudioManager.STREAM_VOICE_CALL, savedCallVolume, 0) } catch (_: Exception) {}
+            savedCallVolume = -1
+        }
+    }
+
+    /** Call volume to full for a moment (the other person gets louder too, briefly). */
+    private fun boostCallVolume() {
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            if (savedCallVolume < 0) savedCallVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+            am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0)
+            main.removeCallbacks(restoreCallVolume)
+            main.postDelayed(restoreCallVolume, 700)
+        } catch (e: Exception) { AppState.detail("Couldn't raise the call volume: ${e.message}") }
+    }
+
+    private fun beep(type: Int, ms: Int, stream: Int, volume: Int = 90) {
         try {
             tone?.release()
-            tone = ToneGenerator(stream, 90).also { it.startTone(type, ms) }
+            tone = ToneGenerator(stream, volume).also { it.startTone(type, ms) }
         } catch (e: Exception) {
             AppState.log("Beep failed: ${e.message}")
         }
