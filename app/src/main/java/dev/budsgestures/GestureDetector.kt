@@ -39,6 +39,7 @@ class GestureDetector(
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
+        const val RIGHT_LEAN = 0.6          // a lean right of this × the tilt threshold cancels a countdown
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
@@ -241,6 +242,9 @@ class GestureDetector(
     private var holdingTiltNow = false
     private var partTiltSince = Double.NaN
     private var freshUntil = 0.0
+    private var rightCancelUntil = 0.0
+    /** Tilt over the last half second of a countdown, to see a quick lean back to the right. */
+    private val recentTilt = ArrayDeque<Pair<Double, Double>>()
     private var lastDt = 0.0
 
     /** "Up" in the earbud's frame while the head was upright (recorded during calibration). */
@@ -469,9 +473,25 @@ class GestureDetector(
 
         if (tiltSince.isNaN()) {
             // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
-            // you've been in for a while).
-            if (tiltAngle > tiltThreshold && t - lastUntilted <= startWindow && leftOfUpright(0.5)) { tiltSince = t; ticks = 0 }
+            // you've been in for a while) – and not while coming back from leaning right to cancel.
+            if (t >= rightCancelUntil && tiltAngle > tiltThreshold && t - lastUntilted <= startWindow && leftOfUpright(0.5)) { tiltSince = t; ticks = 0; recentTilt.clear() }
             return null
+        }
+
+        // A quick lean to the right cancels straight away – what you'd do anyway to catch your
+        // balance. It's measured against the tilt half a second ago, so it works even when the
+        // resting "straight" is off, and a slow sag while holding doesn't count. Then the head
+        // coming back upright can't start another countdown.
+        recentTilt.addLast(t to tiltAngle)
+        while (recentTilt.isNotEmpty() && t - recentTilt.first().first > 0.5) recentTilt.removeFirst()
+        val recentPeak = recentTilt.maxOf { it.second }
+        if (recentPeak - tiltAngle > tiltThreshold * RIGHT_LEAN) {
+            val hadTicks = ticks > 0
+            tiltSince = Double.NaN; ticks = 0
+            rightCancelUntil = t + 1.5
+            recentTilt.clear()
+            lastUntilted = Double.NEGATIVE_INFINITY
+            return if (hadTicks) Gesture.TILT_CANCEL else null
         }
 
         // Straightened up (generous tolerance: a head held tilted for a few seconds sags a bit)
