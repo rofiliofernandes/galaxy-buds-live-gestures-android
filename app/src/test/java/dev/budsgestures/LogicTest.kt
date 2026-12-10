@@ -135,6 +135,18 @@ class LogicTest {
     @Test fun tiltLeftHeld3sHangsUpWithBeeps() = assertEquals(listOf(TICK, TICK, HANGUP),
         run(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
 
+    @Test fun tiltHeld5sHangsUpAfterFiveBeeps() {
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.setHangUpSeconds(5)
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < 12.0) {
+            val t = i / 20.0; val q = pose(0.0, 0.0, hold(t, 3.0, 9.0, 0.5))
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+            i++
+        }
+        assertEquals(listOf(TICK, TICK, TICK, TICK, HANGUP), out)
+    }
+
     @Test fun holdingLongerStillHangsUpOnlyOnce() = assertEquals(listOf(TICK, TICK, HANGUP),
         run(14.0, C, tilt = { hold(it, 3.0, 11.0, 0.5) }))
 

@@ -229,7 +229,7 @@ class PageActivity : Activity() {
                 get = { settings.announceCalls }) { settings.announceCalls = it },
             ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – then the call ends. Straighten up to cancel.",
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
-            ui.segmented("Hold the tilt for", null, listOf("1 s", "2 s", "3 s"),
+            ui.segmented("Hold the tilt for", null, listOf("1 s", "2 s", "3 s", "4 s", "5 s"),
                 get = { settings.hangUpSeconds - 1 }) { settings.hangUpSeconds = it + 1; GestureService.instance?.applySettings() },
             ui.switchRow("Music", "Nod to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
             ui.segmented("For music, nod or shake", null, listOf("Once", "Twice"),

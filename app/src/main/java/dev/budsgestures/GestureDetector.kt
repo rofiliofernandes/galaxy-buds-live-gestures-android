@@ -265,7 +265,7 @@ class GestureDetector(
      *  so slowly sagging into a lean still doesn't count. */
     private val startWindow = START_WINDOW * tiltThreshold / 0.30
 
-    fun setHangUpSeconds(s: Int) { hangUpSeconds = s.coerceIn(1, 3) }
+    fun setHangUpSeconds(s: Int) { hangUpSeconds = s.coerceIn(1, 5) }
 
     /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
     // ------------------------------------------------------------ sensor drift
