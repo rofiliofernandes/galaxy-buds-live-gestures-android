@@ -749,6 +749,15 @@ class LogicTest {
 
     private fun hex(s: String) = s.split(" ").map { it.toInt(16).toByte() }.toByteArray()
 
+    @Test fun holdTicksDecoded() {
+        // from the 9 Dec log: touched (4), held (5), still held every second (7), a tap (1)
+        assertEquals(null, BudsProtocol.parseHoldTick(hex("01 04 00 31 00 60 ea d3 27 2c 13 a0 06 00 0b 00 02 18 03 da 43 eb 3a 20 e4")))
+        assertEquals(false, BudsProtocol.parseHoldTick(hex("01 05 00 31 00 3f 70 00 00 2c 13 80 05 01 40 00 02 00 00 da 43 eb 3a 0c e4")))
+        assertEquals(false, BudsProtocol.parseHoldTick(hex("01 07 00 31 00 3f 70 00 00 2c 13 e0 05 01 40 00 01 00 00 da 43 eb 3a 0c e4")))
+        assertEquals(true, BudsProtocol.parseHoldTick(hex("00 07 01 00 00 00 00 00 00 2c 13 e0 05 01 0b 00 01 00 00 da 43 eb 3a 00 00")))
+        assertEquals(null, BudsProtocol.parseHoldTick(hex("00 01 01 00 00 00 00 00 00 2c 13 20 20 01 64 01 32 00 3c 00 00 00 00 00 00")))
+    }
+
     @Test fun tapsDecodedFromRealSignals() {
         // from the logs: right double tap, left triple tap, right single tap, and touch & hold stages
         assertEquals(BudsProtocol.Tap(false, 2), BudsProtocol.parseTap(hex("01 02 01 00 00 00 00 00 00 2c 13 40 20 02 64 02 48 00 3c 40 00 22 00 00 00")))

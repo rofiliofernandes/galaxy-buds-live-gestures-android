@@ -291,6 +291,14 @@ object BudsProtocol {
      *  are the stages of a touch & hold. For taps, byte 11's top bits repeat the count. */
     data class Tap(val left: Boolean, val count: Int)
 
+    /** A finger held on a bud (message 45 kind 5 about 0.5 s in, then kind 7 about every
+     *  second while it stays). Returns the side (true = left), or null. */
+    fun parseHoldTick(p: ByteArray): Boolean? {
+        if (p.size < 2) return null
+        val kind = p[1].toInt() and 0xFF
+        return if (kind == 5 || kind == 7) p[0].toInt() == 0 else null
+    }
+
     fun parseTap(p: ByteArray): Tap? {
         if (p.size < 12) return null
         val kind = p[1].toInt() and 0xFF

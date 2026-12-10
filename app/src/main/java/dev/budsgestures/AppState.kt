@@ -194,6 +194,12 @@ class Settings(ctx: Context) {
         get() = p.getInt("countdownLoudness", 1)
         set(v) = p.edit().putInt("countdownLoudness", v.coerceIn(0, 2)).apply()
 
+    /** How fast touch & hold "Volume" changes the volume: 0 slow (half), 1 normal (the buds'
+     *  own speed), 2 fast (double), 3 very fast (triple). */
+    var holdVolumeSpeed: Int
+        get() = p.getInt("holdVolumeSpeed", 1)
+        set(v) = p.edit().putInt("holdVolumeSpeed", v.coerceIn(0, 3)).apply()
+
     var tiltHangUp: Boolean
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()

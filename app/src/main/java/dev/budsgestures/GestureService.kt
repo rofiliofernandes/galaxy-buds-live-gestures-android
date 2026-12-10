@@ -69,6 +69,9 @@ class GestureService : Service(), BudsLink.Listener {
         instance = this
         settings = Settings(this)
         createChannel()
+        val vf = android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(volumeReceiver, vf, Context.RECEIVER_EXPORTED)
+        else registerReceiver(volumeReceiver, vf)
         startForeground(NOTIF_ID, buildNotification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         applySettings()
         link = BudsLink(this, this)
@@ -89,6 +92,7 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(volumeReceiver) } catch (_: Exception) {}
         link.stop()
         stopTapCatcher()
         tone?.release()
@@ -586,6 +590,50 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     override fun onTap(left: Boolean, count: Int) { main.post { handleTap(if (left) "left" else "right", count) } }
+
+    // ---------------------------------------------------- touch & hold volume speed
+    //
+    // With touch & hold set to Volume the buds change the volume themselves, one step about
+    // every second, and that speed can't be changed on the buds. So while a finger is held,
+    // each step the buds make is followed by extra steps the same way (fast), or every other
+    // one is undone (slow).
+
+    private var holdUntil = 0L
+    private var holdSteps = 0
+    private var ownVolumeChanges = 0
+
+    override fun onHoldTick(left: Boolean) {
+        main.post {
+            val now = SystemClock.elapsedRealtime()
+            if (now > holdUntil) holdSteps = 0
+            holdUntil = now + 1600
+        }
+    }
+
+    private val volumeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            if (ownVolumeChanges > 0) { ownVolumeChanges--; return }
+            val speed = settings.holdVolumeSpeed
+            if (speed == 1 || SystemClock.elapsedRealtime() > holdUntil) return
+            val now = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+            val prev = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+            if (now < 0 || prev < 0 || now == prev) return
+            val dir = if (now > prev) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            holdSteps++
+            try {
+                when (speed) {
+                    0 -> if (holdSteps % 2 == 0) {   // undo every other step: half speed
+                        ownVolumeChanges++
+                        am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                            if (dir == AudioManager.ADJUST_RAISE) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE, 0)
+                    }
+                    else -> repeat(speed - 1) { ownVolumeChanges++; am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0) }
+                }
+            } catch (e: Exception) { AppState.detail("Hold volume: ${e.message}") }
+        }
+    }
 
     /** Double tap during a call ends it – for WhatsApp too (the buds' own double tap only reaches
      *  phone calls). The buds report taps on their settings channel, which this app reads. */
