@@ -1,6 +1,8 @@
 package dev.budsgestures
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -23,6 +25,15 @@ class PageActivity : Activity() {
 
     private lateinit var ui: Ui
     private lateinit var settings: Settings
+
+    /** Call log gives the ringing number, contacts turns it into a name (both optional). */
+    private fun callerPermissionsMissing() = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS)
+        .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
+    private fun askCallerPermissions() {
+        val missing = callerPermissionsMissing()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 7)
+    }
     private val refresh: () -> Unit = { ui.refresh() }
 
     /** The connection, or null (with a message) if the buds aren't connected. */
@@ -230,7 +241,11 @@ class PageActivity : Activity() {
             ui.switchRow("Tell me when gestures stop", "Says \"Head gestures paused\" in your buds if they stop working, and when they're back",
                 get = { settings.speakStatus }) { settings.speakStatus = it },
             ui.switchRow("Say who's calling", "Announces the caller in your buds – phone and WhatsApp calls",
-                get = { settings.announceCalls }) { settings.announceCalls = it },
+                get = { settings.announceCalls }) { settings.announceCalls = it; if (it) askCallerPermissions() },
+            ui.actionRow("Names for phone calls", sub = {
+                if (callerPermissionsMissing().isEmpty()) "On – saved contacts are said by name"
+                else "Tap to allow call log and contacts – otherwise phone calls are just \"Incoming call\""
+            }) { askCallerPermissions() },
             ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – then the call ends. Straighten up to cancel.",
                 get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
             ui.segmented("Hold the tilt for", null, listOf("1 s", "2 s", "3 s", "4 s", "5 s"),

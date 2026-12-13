@@ -69,6 +69,9 @@ class GestureService : Service(), BudsLink.Listener {
         instance = this
         settings = Settings(this)
         createChannel()
+        val pf = android.content.IntentFilter(android.telephony.TelephonyManager.ACTION_PHONE_STATE_CHANGED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(phoneStateReceiver, pf, Context.RECEIVER_EXPORTED)
+        else registerReceiver(phoneStateReceiver, pf)
         val vf = android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(volumeReceiver, vf, Context.RECEIVER_EXPORTED)
         else registerReceiver(volumeReceiver, vf)
@@ -93,6 +96,7 @@ class GestureService : Service(), BudsLink.Listener {
 
     override fun onDestroy() {
         try { unregisterReceiver(volumeReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(phoneStateReceiver) } catch (_: Exception) {}
         link.stop()
         stopTapCatcher()
         tone?.release()
@@ -467,6 +471,45 @@ class GestureService : Service(), BudsLink.Listener {
     }
     private var lastCallState = CallState.IDLE
 
+    // ---------------------------------------------------- phone caller's name
+    //
+    // The phone's dialer notification doesn't carry the caller (realme: no title), so the
+    // number comes from the phone-state broadcast (Android only includes it with call log
+    // permission) and the name from contacts (contacts permission). Both are optional.
+
+    @Volatile private var ringingNumber: String? = null
+
+    private val phoneStateReceiver = object : android.content.BroadcastReceiver() {
+        @Suppress("DEPRECATION")
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.getStringExtra(android.telephony.TelephonyManager.EXTRA_STATE)) {
+                android.telephony.TelephonyManager.EXTRA_STATE_RINGING ->
+                    i.getStringExtra(android.telephony.TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() }?.let { ringingNumber = it }
+                android.telephony.TelephonyManager.EXTRA_STATE_IDLE -> ringingNumber = null
+            }
+        }
+    }
+
+    /** Saved name for the ringing phone number, the number if it isn't saved, or null if unknown. */
+    private fun phoneCaller(): String? {
+        val number = ringingNumber
+        if (number == null) {
+            if (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                AppState.detail("Caller's number not available – allow call log access (Head gestures → Say who's calling)")
+            return null
+        }
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            AppState.detail("Can't look up the caller's name – allow contacts access")
+            return number
+        }
+        return try {
+            val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
+            contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: number
+        } catch (e: Exception) { AppState.detail("Contact lookup failed: ${e.message}"); number }
+    }
+
     fun onCallChanged(state: CallState, app: String?) {
         if (state == CallState.RINGING && lastCallState != CallState.RINGING && settings.announceCalls) {
             val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
@@ -474,8 +517,11 @@ class GestureService : Service(), BudsLink.Listener {
                 val l = CallNotificationListener.instance
                 // the notification may arrive a moment after the phone starts ringing
                 main.postDelayed({
-                    if (AppState.callState == CallState.RINGING)
-                        speaker().announce(l?.ringingCaller, AppState.callApp?.let { l?.appLabel(it) })
+                    if (AppState.callState == CallState.RINGING) {
+                        val app = AppState.callApp?.let { l?.appLabel(it) }
+                        val isPhone = AppState.callApp == null || app == "Phone" || isPhoneApp(AppState.callApp)
+                        speaker().announce(l?.ringingCaller ?: if (isPhone) phoneCaller() else null, app)
+                    }
                 }, 700)
             }
         }
