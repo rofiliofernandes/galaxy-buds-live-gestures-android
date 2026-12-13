@@ -9,6 +9,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sqrt
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class LogicTest {
@@ -448,6 +449,21 @@ class LogicTest {
         val s = BatteryHistory.stats(list)
         assertTrue(abs(s.wornHoursL - 1.0 - 10.0 / 60) < 0.01)    // 30 + 10 (until put in case) + 30 min
         assertTrue("${s.perHourL}", abs(s.perHourL!! - 20.0 / (1.0 + 10.0 / 60)) < 0.1)
+    }
+
+    @Test fun drainNotCountedAcrossPairs() {
+        // switching from a pair at 30 % to a fresh pair isn't a drain, and the other way isn't a charge
+        val a = "Galaxy Buds Live (0BAE)"; val b = "Galaxy Buds Live (C2B0)"
+        val list = listOf(
+            BatteryHistory.Entry(0, 90, 90, null, 1, 1, a), BatteryHistory.Entry(30 * 60_000L, 80, 80, null, 1, 1, a),
+            BatteryHistory.Entry(31 * 60_000L, 100, 100, null, 1, 1, b), BatteryHistory.Entry(61 * 60_000L, 90, 90, null, 1, 1, b))
+        val st = BatteryHistory.stats(list)
+        assertEquals(20, st.perHourL!!.roundToInt())
+    }
+
+    @Test fun pairNameRoundTrips() {
+        val csv = BatteryHistory.csv(listOf(BatteryHistory.Entry(5, 50, 40, 70, 1, 1, "Galaxy Buds Live (0BAE)")))
+        assertTrue(csv, csv.startsWith("time_ms,left,right,case,left_placement,right_placement,pair\n5,50,40,70,1,1,Galaxy Buds Live (0BAE)"))
     }
 
     @Test fun drainNeedsEnoughTime() = assertEquals(null, BatteryHistory.stats(listOf(be(0, 90, 90), be(5, 89, 89))).perHourL)

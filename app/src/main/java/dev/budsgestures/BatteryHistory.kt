@@ -10,7 +10,8 @@ import java.io.File
 object BatteryHistory {
 
     /** placement values: BudsProtocol.Placement ordinals (1 = in ear). */
-    data class Entry(val t: Long, val left: Int, val right: Int, val case: Int?, val placeL: Int, val placeR: Int)
+    /** [pair] is the buds' name, e.g. "Galaxy Buds Live (0BAE)" ("" in points saved before it was kept). */
+    data class Entry(val t: Long, val left: Int, val right: Int, val case: Int?, val placeL: Int, val placeR: Int, val pair: String = "")
 
     data class Stats(
         val wornHoursL: Double, val wornHoursR: Double,
@@ -37,12 +38,12 @@ object BatteryHistory {
     }
 
     /** Store a point if something changed (or every 10 minutes while connected). */
-    fun record(left: Int, right: Int, case: Int?, placeL: Int, placeR: Int, now: Long = System.currentTimeMillis()) {
+    fun record(left: Int, right: Int, case: Int?, placeL: Int, placeR: Int, pair: String = "", now: Long = System.currentTimeMillis()) {
         if (left < 0 || right < 0) return
-        val e = Entry(now, left, right, case, placeL, placeR)
+        val e = Entry(now, left, right, case, placeL, placeR, pair.replace(",", " "))
         synchronized(entries) {
             val last = entries.lastOrNull()
-            if (last != null && last.left == left && last.right == right && last.placeL == placeL &&
+            if (last != null && last.pair == e.pair && last.left == left && last.right == right && last.placeL == placeL &&
                 last.placeR == placeR && (last.case == case || case == null) && now - last.t < 600_000L) return
             entries += e
         }
@@ -56,16 +57,16 @@ object BatteryHistory {
         try { file?.writeText("") } catch (_: Exception) {}
     }
 
-    fun csv(list: List<Entry>): String = "time_ms,left,right,case,left_placement,right_placement\n" +
+    fun csv(list: List<Entry>): String = "time_ms,left,right,case,left_placement,right_placement,pair\n" +
         list.joinToString("") { line(it) }
 
-    private fun line(e: Entry) = "${e.t},${e.left},${e.right},${e.case ?: ""},${e.placeL},${e.placeR}\n"
+    private fun line(e: Entry) = "${e.t},${e.left},${e.right},${e.case ?: ""},${e.placeL},${e.placeR},${e.pair}\n"
 
     private fun parse(s: String): Entry? {
         val p = s.split(',')
         if (p.size < 6) return null
         return Entry(p[0].toLongOrNull() ?: return null, p[1].toIntOrNull() ?: return null, p[2].toIntOrNull() ?: return null,
-            p[3].toIntOrNull(), p[4].toIntOrNull() ?: 0, p[5].toIntOrNull() ?: 0)
+            p[3].toIntOrNull(), p[4].toIntOrNull() ?: 0, p[5].toIntOrNull() ?: 0, p.getOrNull(6) ?: "")
     }
 
     /**
@@ -78,7 +79,7 @@ object BatteryHistory {
         for (i in 1 until list.size) {
             val a = list[i - 1]; val b = list[i]
             val dt = b.t - a.t
-            if (dt <= 0 || dt > 30 * 60_000L) continue
+            if (dt <= 0 || dt > 30 * 60_000L || a.pair != b.pair) continue
             if (a.placeL == WEARING) { wornL += dt; dropL += maxOf(0, a.left - b.left) }
             if (a.placeR == WEARING) { wornR += dt; dropR += maxOf(0, a.right - b.right) }
         }
