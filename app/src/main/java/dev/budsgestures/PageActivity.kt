@@ -322,6 +322,13 @@ class PageActivity : Activity() {
             addView(ui.text("●  Left", 13f, BatteryChartView.LEFT, bold = true))
             addView(ui.text("●  Right", 13f, BatteryChartView.RIGHT, bold = true).apply { setPadding(ui.dp(20), 0, 0, 0) })
         }
+        root.addView(ui.card(
+            ui.segmented("Say when a bud is low", "Spoken in your buds once per bud – some buds switch off with 20–30 % still showing",
+                listOf("Off", "20 %", "25 %", "30 %", "35 %"),
+                get = { listOf(0, 20, 25, 30, 35).indexOf(settings.lowBatteryWarn).coerceAtLeast(0) }) {
+                settings.lowBatteryWarn = listOf(0, 20, 25, 30, 35)[it]
+            },
+        ))
         root.addView(ui.sectionLabel("Levels"))
         root.addView(ui.card(ui.padded(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; addView(chart); addView(legend)

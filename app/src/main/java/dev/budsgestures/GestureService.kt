@@ -404,10 +404,34 @@ class GestureService : Service(), BudsLink.Listener {
     private var downSince = 0L
     private var saidDown = false
     private var lastSaidDownMs = 0L
+    // ---------------------------------------------------- low battery
+    //
+    // A worn bud can switch off with 20–30 % still showing (0BAE's right bud on 13 Dec went
+    // 25 → 21 % in 2½ minutes, then off), so say so in good time. Once per bud, again only
+    // after it's been charged past the level.
+
+    private val warnedLow = mutableSetOf<String>()
+
+    private fun lowBatteryCheck() {
+        val at = settings.lowBatteryWarn
+        if (at <= 0 || !Buds.connected) return
+        for ((side, level, place) in listOf(
+            Triple("Left", Buds.batteryL, Buds.placementL), Triple("Right", Buds.batteryR, Buds.placementR))) {
+            val key = AppState.deviceName + side
+            if (level > at + 5) warnedLow -= key
+            if (level in 1..at && place == BudsProtocol.Placement.WEARING && key !in warnedLow) {
+                warnedLow += key
+                AppState.log("$side earbud at $level % – it may switch off soon")
+                speaker().say("$side earbud low, $level percent")
+            }
+        }
+    }
+
     private val healthCheck = object : Runnable {
         override fun run() {
             main.postDelayed(this, 2000)
             updateSensor()
+            lowBatteryCheck()
             val btConnected = BudsConnectReceiver.budsConnectedNow(this@GestureService)
             val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
             val reason = when {

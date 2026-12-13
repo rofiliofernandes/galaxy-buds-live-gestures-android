@@ -200,6 +200,11 @@ class Settings(ctx: Context) {
         get() = p.getInt("holdVolumeSpeed", 1)
         set(v) = p.edit().putInt("holdVolumeSpeed", v.coerceIn(0, 3)).apply()
 
+    /** Say when a bud in your ear drops to this battery % (0 = off). */
+    var lowBatteryWarn: Int
+        get() = p.getInt("lowBatteryWarn", 30)
+        set(v) = p.edit().putInt("lowBatteryWarn", v).apply()
+
     var tiltHangUp: Boolean
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()
