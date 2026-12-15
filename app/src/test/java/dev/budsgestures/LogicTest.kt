@@ -194,14 +194,14 @@ class LogicTest {
         var i = 0
         while (i / 20.0 < 20.0) {
             val t = i / 20.0; i++
-            // tilt left 0.5 at 3 s; at 4.6 s flinch right to 0.3 in 0.2 s; at 6 s back upright
+            // tilt left 0.5 at 3 s; at 4.6 s lean right to 0.25 in 0.2 s; at 6 s back upright
             val tilt = when {
                 t < 3.0 -> 0.0
                 t < 3.3 -> 0.5 * (t - 3.0) / 0.3
                 t < 4.6 -> 0.5
-                t < 4.8 -> 0.5 - 0.2 * (t - 4.6) / 0.2
-                t < 6.0 -> 0.3
-                t < 6.5 -> 0.3 * (1 - (t - 6.0) / 0.5)
+                t < 4.8 -> 0.5 - 0.25 * (t - 4.6) / 0.2
+                t < 6.0 -> 0.25
+                t < 6.5 -> 0.25 * (1 - (t - 6.0) / 0.5)
                 else -> 0.0
             }
             val q = pose(0.0, 0.0, tilt)
@@ -247,6 +247,26 @@ class LogicTest {
     @Test fun walkingIsNotAssistant() {
         val out = runLookUp(60.0, ::walkNod, ::walkTurn)
         assertTrue("walking: $out", GestureDetector.Gesture.LOOK_UP !in out)
+    }
+
+    // S23, 15 Dec: tilting to 0.43 and settling to 0.33 straight away cancelled the countdown.
+    @Test fun settlingIntoATiltDoesNotCancel() {
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.setHangUpSeconds(3)
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < 12.0) {
+            val t = i / 20.0; i++
+            val tilt = when {
+                t < 3.0 -> 0.0
+                t < 3.25 -> 0.45 * (t - 3.0) / 0.25        // quick tilt, overshooting
+                t < 3.6 -> 0.45 - 0.12 * (t - 3.25) / 0.35  // settles back to 0.33
+                t < 8.0 -> 0.33 + 0.02 * sin(2 * PI * 1.3 * t)
+                else -> 0.0
+            }
+            val q = pose(0.0, 0.0, tilt)
+            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
+        }
+        assertTrue("overshoot then hold: $out", out == listOf(TICK, TICK, HANGUP))
     }
 
     @Test fun realTiltAfterReconnectStillHangsUp() {
