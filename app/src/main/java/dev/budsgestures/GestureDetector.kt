@@ -42,7 +42,8 @@ class GestureDetector(
         const val LOOK_UP_ANGLE = 0.35      // chin up this far (rad, ~20°)…
         const val LOOK_UP_START = 0.8       // …got there within this long of being level…
         const val LOOK_UP_HOLD = 1.0        // …and held for this long
-        const val RIGHT_LEAN = 0.6          // a lean right of this × the tilt threshold cancels a countdown
+        const val RIGHT_LEAN = 1.0          // a quick lean right of this × the tilt threshold cancels a countdown
+        const val LEAN_IGNORE = 0.8         // …but not in the first 0.8 s, while the head settles into the tilt
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
@@ -514,7 +515,9 @@ class GestureDetector(
         recentTilt.addLast(t to tiltAngle)
         while (recentTilt.isNotEmpty() && t - recentTilt.first().first > 0.5) recentTilt.removeFirst()
         val recentPeak = recentTilt.maxOf { it.second }
-        if (recentPeak - tiltAngle > tiltThreshold * RIGHT_LEAN) {
+        // not in the first moments of the tilt: heads overshoot and settle back a little
+        // (S23, 15 Dec: 0.43 → 0.33 straight after tilting cancelled a held tilt)
+        if (t - tiltSince > LEAN_IGNORE && recentPeak - tiltAngle > tiltThreshold * RIGHT_LEAN) {
             val hadTicks = ticks > 0
             tiltSince = Double.NaN; ticks = 0
             rightCancelUntil = t + 1.5
