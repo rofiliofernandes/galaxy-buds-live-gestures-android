@@ -205,6 +205,11 @@ class Settings(ctx: Context) {
         get() = p.getInt("lowBatteryWarn", 30)
         set(v) = p.edit().putInt("lowBatteryWarn", v).apply()
 
+    /** Look up and hold for a second to start Gemini (keeps head tracking on while worn). */
+    var lookUpAssistant: Boolean
+        get() = p.getBoolean("lookUpAssistant", false)
+        set(v) = p.edit().putBoolean("lookUpAssistant", v).apply()
+
     var tiltHangUp: Boolean
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()

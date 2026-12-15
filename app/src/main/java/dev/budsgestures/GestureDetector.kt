@@ -30,7 +30,7 @@ class GestureDetector(
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
-    enum class Gesture { NOD, SHAKE, TILT_TICK, TILT_HANGUP, TILT_CANCEL }
+    enum class Gesture { NOD, SHAKE, TILT_TICK, TILT_HANGUP, TILT_CANCEL, LOOK_UP }
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
@@ -39,6 +39,9 @@ class GestureDetector(
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
+        const val LOOK_UP_ANGLE = 0.35      // chin up this far (rad, ~20°)…
+        const val LOOK_UP_START = 0.8       // …got there within this long of being level…
+        const val LOOK_UP_HOLD = 1.0        // …and held for this long
         const val RIGHT_LEAN = 0.6          // a lean right of this × the tilt threshold cancels a countdown
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
@@ -228,6 +231,30 @@ class GestureDetector(
         if (a < 1e-12) return doubleArrayOf(1.0, 0.0, 0.0, 0.0)
         val s = kotlin.math.sin(a / 2) / a
         return doubleArrayOf(kotlin.math.cos(a / 2), v[0] * s, v[1] * s, v[2] * s)
+    }
+
+    // ------------------------------------------------------------ look up and hold
+    //
+    // Chin up past LOOK_UP_ANGLE, moved there on purpose (from level within LOOK_UP_START s)
+    // and held for LOOK_UP_HOLD s – a nod comes straight back, so it never gets that far.
+    // Measured against the slow resting pose, which hardly moves in a second.
+
+    /** Set by the service: only when the setting is on and no call is going on. */
+    @Volatile var lookUpEnabled = false
+    private var lookUpSince = Double.NaN
+    private var lastLevel = Double.NEGATIVE_INFINITY
+    var lookUpAngle = 0.0       // + = chin up (for the log)
+        private set
+
+    private fun lookUp(t: Double, q: DoubleArray): Gesture? {
+        val up = -dot(rotVec(rel(slowBase!!, q)), nodAxis)
+        lookUpAngle = up
+        if (up < LOOK_UP_ANGLE * 0.4) { lastLevel = t; lookUpSince = Double.NaN; return null }
+        if (up < LOOK_UP_ANGLE) { if (!lookUpSince.isNaN() && up < LOOK_UP_ANGLE * 0.7) lookUpSince = Double.NaN; return null }
+        if (lookUpSince.isNaN()) { if (t - lastLevel <= LOOK_UP_START) lookUpSince = t; return null }
+        if (t - lookUpSince < LOOK_UP_HOLD) return null
+        lookUpSince = Double.NaN; lastLevel = Double.NEGATIVE_INFINITY   // look down again before the next one
+        return fire(t, Gesture.LOOK_UP)
     }
 
     private var settleUntil = 0.0
@@ -431,6 +458,8 @@ class GestureDetector(
         // It doesn't apply to tilting in a call, so you can tilt to hang up straight after
         // nodding to answer.
         if (t < blockedUntil && mode != Mode.IN_CALL) { why("just after another gesture"); return null }
+
+        if (lookUpEnabled && mode != Mode.IN_CALL) lookUp(t, q)?.let { return it }
 
         return when (mode) {
             Mode.IN_CALL -> inCall(t)

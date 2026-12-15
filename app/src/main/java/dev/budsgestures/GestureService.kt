@@ -311,7 +311,9 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     fun updateSensor() {
-        val needed = isRecording || calibrationListener != null || AppState.practiceState != null || AppState.gesturesPageVisible ||
+        val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+        val needed = isRecording || calibrationListener != null ||
+            (settings.lookUpAssistant && settings.gesturesOn && wearingNow) ||   // look up for Gemini: any time you wear them AppState.practiceState != null || AppState.gesturesPageVisible ||
             (settings.gesturesOn && (AppState.callState != CallState.IDLE ||
                 CallNotificationListener.instance?.hasPlayers() != false))
         link.setSensorWanted(needed)
@@ -551,6 +553,8 @@ class GestureService : Service(), BudsLink.Listener {
             val n = sqrt(q.sumOf { (it * it).toDouble() })
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
+        detector.lookUpEnabled = settings.lookUpAssistant && settings.gesturesOn &&
+            AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
         recordSample(q, g)
         detector.nearMiss?.let { miss ->
@@ -744,6 +748,21 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- head gestures (main thread)
 
+    /** Gemini (or whichever assistant is the phone's default), listening through the buds.
+     *  Starting it from the background needs "Display over other apps". */
+    private fun startAssistant(): String {
+        if (!android.provider.Settings.canDrawOverlays(this))
+            return "couldn't start Gemini – allow \"Display over other apps\" for Buds Gestures"
+        for (action in listOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)) {
+            try {
+                startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "started Gemini"
+            } catch (_: android.content.ActivityNotFoundException) {
+            } catch (e: Exception) { AppState.detail("Assistant ($action): ${e.message}") }
+        }
+        return "couldn't start Gemini – is it set as the phone's assistant?"
+    }
+
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
         val state = AppState.gestureCallState()
         val practice = AppState.practising
@@ -774,6 +793,14 @@ class GestureService : Service(), BudsLink.Listener {
                 if (settings.testMode) { AppState.log("Tilt held – would hang up (test mode)"); return }
                 val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
                 AppState.log("Tilt held → $r"); updateNotification(r)
+                return
+            }
+            GestureDetector.Gesture.LOOK_UP -> {
+                val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+                if (!wearingNow) return
+                if (settings.testMode) { AppState.log("Looked up – would start Gemini (test mode)"); return }
+                beep(ToneGenerator.TONE_PROP_ACK, 120, AudioManager.STREAM_MUSIC)
+                AppState.log("Looked up → ${startAssistant()}")
                 return
             }
             else -> {}
