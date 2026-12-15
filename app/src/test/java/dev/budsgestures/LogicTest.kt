@@ -210,6 +210,45 @@ class LogicTest {
         assertTrue("lean right: $out", out == listOf(TICK, CANCEL))
     }
 
+    private fun runLookUp(dur: Double, nod: (Double) -> Double, turn: (Double) -> Double = { 0.0 }): List<GestureDetector.Gesture> {
+        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.lookUpEnabled = true
+        val out = mutableListOf<GestureDetector.Gesture>()
+        var i = 0
+        while (i / 20.0 < dur) {
+            val t = i / 20.0; i++
+            val q = pose(turn(t), nod(t), 0.0)
+            det.feed(t, q[1], q[2], q[3], q[0], S)?.let { out += it }
+        }
+        return out
+    }
+
+    @Test fun lookUpAndHoldStartsAssistant() {
+        val out = runLookUp(10.0, { t -> hold(t, 3.0, 5.0, -0.5) })     // chin up 0.5 for 2 s
+        assertTrue("look up: $out", out == listOf(GestureDetector.Gesture.LOOK_UP))
+    }
+
+    @Test fun lookingUpBrieflyIsNotAssistant() {
+        val out = runLookUp(10.0, { t -> hold(t, 3.0, 3.6, -0.5) })     // glance up for 0.6 s
+        assertTrue("glance up: $out", GestureDetector.Gesture.LOOK_UP !in out)
+    }
+
+    @Test fun leaningBackSlowlyIsNotAssistant() {
+        // easing the head back over 4 s (into a chair) isn't a deliberate look up
+        val out = runLookUp(15.0, { t -> -0.6 * ((t - 3.0) / 4.0).coerceIn(0.0, 1.0) })
+        assertTrue("lean back: $out", GestureDetector.Gesture.LOOK_UP !in out)
+    }
+
+    @Test fun nodsStillWorkWithLookUpOn() {
+        val nod = dip(4.0, 1, 0.30, 0.55)
+        val out = runLookUp(10.0, nod)
+        assertTrue("nod: $out", out == listOf(NOD))
+    }
+
+    @Test fun walkingIsNotAssistant() {
+        val out = runLookUp(60.0, ::walkNod, ::walkTurn)
+        assertTrue("walking: $out", GestureDetector.Gesture.LOOK_UP !in out)
+    }
+
     @Test fun realTiltAfterReconnectStillHangsUp() {
         val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
         val out = mutableListOf<GestureDetector.Gesture>()
