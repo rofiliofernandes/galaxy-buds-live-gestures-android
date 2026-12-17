@@ -210,11 +210,6 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("lookUpAssistant", false)
         set(v) = p.edit().putBoolean("lookUpAssistant", v).apply()
 
-    /** Keep the buds' 3D audio (360 Audio) on, instead of switching it off with head tracking. */
-    var audio3d: Boolean
-        get() = p.getBoolean("audio3d", false)
-        set(v) = p.edit().putBoolean("audio3d", v).apply()
-
     var tiltHangUp: Boolean
         get() = p.getBoolean("tiltHangUp", true)
         set(v) = p.edit().putBoolean("tiltHangUp", v).apply()

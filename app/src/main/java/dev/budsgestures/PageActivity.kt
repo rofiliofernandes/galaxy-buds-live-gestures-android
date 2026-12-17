@@ -94,11 +94,6 @@ class PageActivity : Activity() {
                 get = { Buds.relieveAmbient == true }, enabled = { connected && Buds.relieveAmbient != null }) { on -> link()?.setRelieveAmbient(on) },
         ))
         root.addView(ui.note("Buds Live have no ambient-sound mode; with noise cancelling off you hear your surroundings through the open design."))
-        root.addView(ui.sectionLabel("3D audio"))
-        root.addView(ui.card(
-            ui.switchRow("Keep 3D audio on", "Samsung's 360 Audio for music. Normally this app switches it off with head tracking to save battery; on, it stays on. Works on Galaxy phones only.",
-                get = { settings.audio3d }) { on -> settings.audio3d = on; link()?.apply3dAudio() },
-        ))
     }
 
     private fun equalizer() {

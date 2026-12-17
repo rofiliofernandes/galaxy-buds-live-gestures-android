@@ -282,12 +282,9 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         else if (c == null) st.lastCase(dev)?.let { (v, t) -> Buds.caseBattery = v; Buds.caseUpdatedAt = t }
     }
 
-    /** 3D audio (the buds' 360 Audio switch) stays on: never turned off to save battery. */
-    private val keep3d get() = Settings(ctx).audio3d
-
     private fun restartSensor() {
         send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_DETACH))
-        if (!keep3d) send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
+        send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
         try { Thread.sleep(600) } catch (_: InterruptedException) { return }
         attachSensor()
     }
@@ -306,21 +303,13 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             if (on) { noDataRetries = 0; lastGrvMs = SystemClock.elapsedRealtime(); attachSensor() }
             else {
                 send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_DETACH))
-                if (!keep3d) send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
+                send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 0))
             }
         }.start()
     }
 
-    /** Turn 3D audio on or off now (the setting), whether or not head tracking is running. */
-    fun apply3dAudio() {
-        if (!handshakeDone) return
-        val on = keep3d || sensorWanted
-        Thread { send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, if (on) 1 else 0)) }.start()
-        AppState.detail("3D audio ${if (keep3d) "on (kept on)" else if (on) "on while head tracking runs" else "off"}")
-    }
-
     private fun attachSensor() {
-        if (!sensorWanted) { if (keep3d) send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 1)); return }
+        if (!sensorWanted) return
         send(BudsProtocol.encode(BudsProtocol.SET_SPATIAL_AUDIO, 1))
         send(BudsProtocol.encode(BudsProtocol.SPATIAL_AUDIO_CONTROL, BudsProtocol.SPATIAL_ATTACH))
     }
