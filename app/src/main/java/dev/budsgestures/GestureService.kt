@@ -860,16 +860,19 @@ class GestureService : Service(), BudsLink.Listener {
         val tone = if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT
         result?.let {
             updateNotification(it)
-            if (state == CallState.IDLE && !hadPlayers) {
-                // No player app open: only a general "play" key was sent, which usually does
-                // nothing. Beep only if something really started, so a beep means it worked.
-                if (nod) main.postDelayed({
-                    if (listener.isPlaying()) beep(tone, 120, AudioManager.STREAM_MUSIC)
-                    else AppState.log("Nothing started playing – open a music or video app first")
-                }, 1500)
+            if (state == CallState.IDLE) {
+                // Music: beep only once the music has really started or stopped, so a beep
+                // always means it worked. (16 Dec: YouTube stayed paused, and every false nod
+                // while moving about sent Play again and beeped, every few seconds.)
+                main.postDelayed({
+                    val playing = listener.isPlaying()
+                    if (playing == nod) beep(tone, 120, AudioManager.STREAM_MUSIC)
+                    else AppState.log(if (nod) "Nothing started playing – no beep" + (if (!hadPlayers) " (open a music or video app first)" else "")
+                        else "Still playing – no beep")
+                }, 1200)
                 return
             }
-            // A short confirmation tone in the buds, so you know it worked and needn't repeat it
+            // Calls: a short confirmation tone in the buds, so you know it worked
             beep(tone, 120, AudioManager.STREAM_MUSIC)
         }
     }
