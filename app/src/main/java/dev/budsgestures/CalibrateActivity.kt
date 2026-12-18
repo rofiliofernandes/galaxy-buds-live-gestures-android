@@ -196,7 +196,8 @@ class CalibrateActivity : Activity() {
         }
         val stillMoved = listOf(0, 2, 4).maxOf { biggest(it) }
         AppState.detail("Calibration: biggest movement while keeping still %.2f rad".format(stillMoved))
-        if (sawDrift || stillMoved > 0.35) {
+        // 0.15: good calibrations measure 0.03–0.10; one with 0.35 (S23, 18 Dec) saved scrambled axes
+        if (sawDrift || stillMoved > MAX_STILL) {
             beep(ToneGenerator.TONE_PROP_NACK)
             title.text = "Couldn't calibrate"
             body.text = if (sawDrift || stillMoved > 1.0)
@@ -210,6 +211,18 @@ class CalibrateActivity : Activity() {
         axes?.let { (t, n, l) ->
             fun f(v: DoubleArray) = v.joinToString(", ") { "%.2f".format(it) }
             AppState.detail("Calibrated axes – turn (${f(t)}), nod (${f(n)}), tilt (${f(l)})")
+        }
+        // The turn direction is the same for every Buds Live (straight up through the bud, give or
+        // take how it sits). A turn axis far from that means the movements were muddled.
+        val turnOff = axes?.let { Math.toDegrees(Math.acos(kotlin.math.abs(
+            it.first.indices.sumOf { i -> it.first[i] * GestureDetector.TURN_LEFT[i] }).coerceAtMost(1.0))) }
+        if (turnOff != null && turnOff > MAX_TURN_OFF_DEG) {
+            beep(ToneGenerator.TONE_PROP_NACK)
+            title.text = "That didn't look right"
+            body.text = "The turning movement came out ${turnOff.toInt()}° away from where it always is for these buds, " +
+                "so something else moved too. Sit still, turn only your head (not your body), and tap Start to try again."
+            AppState.log("Head calibration not saved – turn direction %.0f° off (usually under 20°)".format(turnOff))
+            return
         }
         if (axes == null) {
             beep(ToneGenerator.TONE_PROP_NACK)
@@ -234,5 +247,10 @@ class CalibrateActivity : Activity() {
             tone?.release()
             tone = ToneGenerator(AudioManager.STREAM_MUSIC, 90).also { it.startTone(type, 180) }
         } catch (_: Exception) {}
+    }
+
+    companion object {
+        const val MAX_STILL = 0.15          // rad moved during a "keep still" step
+        const val MAX_TURN_OFF_DEG = 25.0   // turn axis vs the built-in one (good ones: 4–10°, the bad 18 Dec one: 38°)
     }
 }
