@@ -7,9 +7,9 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="14dp"
-    android:paddingTop="8dp"
+    android:paddingTop="6dp"
     android:paddingEnd="14dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="6dp">
 
     <ImageView
         android:layout_width="36dp"
@@ -82,25 +82,29 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Both buttons share the widget's height: One UI's 1-row widgets are shorter than other
+         launchers', and fixed-height buttons cut "Find" off (S23, 18 Dec). -->
     <LinearLayout
         android:id="@+id/widget_buttons"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_marginStart="8dp"
+        android:gravity="center_vertical"
         android:orientation="vertical"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/widget_anc"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:maxHeight="40dp"
             android:background="@drawable/widget_pill_off"
             android:gravity="center"
+            android:maxLines="1"
             android:minWidth="88dp"
             android:paddingStart="16dp"
-            android:paddingTop="7dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="7dp"
             android:text="ANC off"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
@@ -108,15 +112,16 @@
         <TextView
             android:id="@+id/widget_find"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:maxHeight="40dp"
+            android:layout_marginTop="4dp"
             android:background="@drawable/widget_pill_off"
             android:gravity="center"
+            android:maxLines="1"
             android:minWidth="88dp"
             android:paddingStart="16dp"
-            android:paddingTop="7dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="7dp"
             android:text="Find"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
