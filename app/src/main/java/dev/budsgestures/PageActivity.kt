@@ -199,6 +199,20 @@ class PageActivity : Activity() {
         root.addView(ui.card(
             ui.switchRow("Test mode", "Beep and log what a gesture would do – nothing is answered, paused or locked", get = { settings.testMode }) { settings.testMode = it },
         ))
+        root.addView(ui.sectionLabel("Sensitivity"))
+        root.addView(ui.card(
+            ui.segmented("Nod", "How small a nod still counts – less sensitive means fewer accidental nods",
+                Settings.LEVEL_NAMES, get = { settings.nodLevel }) {
+                settings.nodLevel = it; GestureService.instance?.applySettings()
+                ui.toast("Nod: ${Settings.LEVEL_NAMES[it]} – needs %.2f".format(Settings.NOD_LEVELS[it]))
+            },
+            ui.segmented("Shake", "How small a shake still counts – less sensitive means fewer accidental pauses",
+                Settings.LEVEL_NAMES, get = { settings.shakeLevel }) {
+                settings.shakeLevel = it; GestureService.instance?.applySettings()
+                ui.toast("Shake: ${Settings.LEVEL_NAMES[it]} – needs %.2f".format(Settings.SHAKE_LEVELS[it]))
+            },
+        ))
+        root.addView(ui.note("Walking about or moving a lot? Choose Less or Least. The log's \"needs\" numbers show the current setting."))
         root.addView(ui.sectionLabel("Fit"))
         root.addView(ui.card(
             ui.actionRow("Calibrate head gestures", sub = {
@@ -275,9 +289,6 @@ class PageActivity : Activity() {
         ))
         root.addView(ui.note("Pretend calls only – nothing real is answered or hung up."))
 
-        root.addView(ui.sectionLabel("Sensitivity"))
-        root.addView(ui.card(ui.segmented("How big a nod or shake must be", null, listOf("Less", "Normal", "More"),
-            get = { settings.sensitivity }) { settings.sensitivity = it; GestureService.instance?.applySettings() }))
         root.addView(ui.sectionLabel("Live"))
         val live = ui.text("", 13f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }
         ui.bind {

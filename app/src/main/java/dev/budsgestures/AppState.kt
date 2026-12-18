@@ -304,10 +304,21 @@ class Settings(ctx: Context) {
         get() = p.getInt("sensitivity", 1)
         set(v) = p.edit().putInt("sensitivity", v).apply()
 
-    fun thresholds(): Pair<Double, Double> = when (sensitivity) {
-        0 -> 0.25 to 0.50
-        2 -> 0.13 to 0.25
-        else -> 0.18 to 0.35
+    /** Nod and shake sensitivity, 0 (least) … 4 (most); until set, taken from the old single setting. */
+    var nodLevel: Int
+        get() = p.getInt("nodLevel", sensitivity + 1)
+        set(v) = p.edit().putInt("nodLevel", v.coerceIn(0, 4)).apply()
+    var shakeLevel: Int
+        get() = p.getInt("shakeLevel", sensitivity + 1)
+        set(v) = p.edit().putInt("shakeLevel", v.coerceIn(0, 4)).apply()
+
+    /** How far (rad) a nod / shake must move, least → most sensitive. */
+    fun thresholds(): Pair<Double, Double> = NOD_LEVELS[nodLevel.coerceIn(0, 4)] to SHAKE_LEVELS[shakeLevel.coerceIn(0, 4)]
+
+    companion object {
+        val LEVEL_NAMES = listOf("Least", "Less", "Normal", "More", "Most")
+        val NOD_LEVELS = listOf(0.32, 0.25, 0.18, 0.15, 0.13)
+        val SHAKE_LEVELS = listOf(0.65, 0.50, 0.35, 0.30, 0.25)
     }
 }
 
