@@ -520,6 +520,15 @@ class LogicTest {
         assertEquals(20, st.perHourL!!.roundToInt())
     }
 
+    @Test fun lastReadingForPair() {
+        val dir = java.nio.file.Files.createTempDirectory("bh").toFile()
+        BatteryHistory.init(dir); BatteryHistory.clear()
+        BatteryHistory.record(80, 70, 90, 1, 1, "Galaxy Buds Live (0BAE)", now = 1000)
+        BatteryHistory.record(60, 50, 40, 1, 1, "Galaxy Buds Live (C2B0)", now = 2000)
+        assertEquals(80, BatteryHistory.last("Galaxy Buds Live (0BAE)")!!.left)
+        assertEquals(60, BatteryHistory.last("unknown pair")!!.left)   // falls back to the latest
+    }
+
     @Test fun pairNameRoundTrips() {
         val csv = BatteryHistory.csv(listOf(BatteryHistory.Entry(5, 50, 40, 70, 1, 1, "Galaxy Buds Live (0BAE)")))
         assertTrue(csv, csv.startsWith("time_ms,left,right,case,left_placement,right_placement,pair\n5,50,40,70,1,1,Galaxy Buds Live (0BAE)"))

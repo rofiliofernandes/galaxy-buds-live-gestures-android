@@ -50,6 +50,11 @@ object BatteryHistory {
         try { file?.appendText(line(e)) } catch (_: Exception) {}
     }
 
+    /** The latest reading for [pair] (or any pair if none is saved for it). */
+    fun last(pair: String = ""): Entry? = synchronized(entries) {
+        entries.lastOrNull { pair.isNotEmpty() && it.pair == pair } ?: entries.lastOrNull()
+    }
+
     fun since(ms: Long): List<Entry> = synchronized(entries) { entries.filter { it.t >= ms } }
 
     fun clear() {

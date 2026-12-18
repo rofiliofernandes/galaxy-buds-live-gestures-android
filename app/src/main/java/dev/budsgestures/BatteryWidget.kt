@@ -16,6 +16,8 @@ class BatteryWidget : AppWidgetProvider() {
         private const val ACTION_TOGGLE_ANC = "dev.budsgestures.WIDGET_TOGGLE_ANC"
         private const val ACTION_FIND = "dev.budsgestures.WIDGET_FIND"
         private var lastSignature = ""
+        private const val BRIGHT = 0xFFFAFAFA.toInt()
+        private const val DIM = 0xFF9A9AA0.toInt()
 
         /** Redraws all widgets (cheap no-op if nothing visible changed). */
         fun update(ctx: Context, force: Boolean = false) {
@@ -32,6 +34,7 @@ class BatteryWidget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, R.layout.widget_battery)
             v.setTextViewText(R.id.widget_title, if (connected) AppState.deviceName.ifEmpty { "Galaxy Buds" } else "Galaxy Buds")
             if (connected) {
+                for (id in listOf(R.id.widget_left, R.id.widget_right, R.id.widget_case)) v.setTextColor(id, BRIGHT)
                 v.setTextViewText(R.id.widget_left, "${Buds.batteryL}%")
                 v.setTextViewText(R.id.widget_right, "${Buds.batteryR}%")
                 // "~" = last known (the case only reports with a bud inside)
@@ -46,9 +49,21 @@ class BatteryWidget : AppWidgetProvider() {
                 v.setInt(R.id.widget_find, "setBackgroundResource",
                     if (Buds.finding) R.drawable.widget_pill_on else R.drawable.widget_pill_off)
             } else {
-                v.setTextViewText(R.id.widget_status, "Not connected")
+                // Not connected: the last levels the app saw, greyed, and when (18 Dec: a blank
+                // widget said nothing about the buds sitting in the case)
+                BatteryHistory.init(ctx.filesDir)
+                val last = BatteryHistory.last(AppState.deviceName)
+                fun pct(x: Int?) = if (x == null || x <= 0) "–" else "$x%"
+                v.setTextViewText(R.id.widget_title, last?.pair?.ifEmpty { null } ?: AppState.deviceName.ifEmpty { "Galaxy Buds" })
+                v.setTextViewText(R.id.widget_left, pct(last?.left))
+                v.setTextViewText(R.id.widget_right, pct(last?.right))
+                v.setTextViewText(R.id.widget_case, pct(last?.case ?: AppState.deviceName.let { Settings(ctx).lastCase(it)?.first }))
+                for (id in listOf(R.id.widget_left, R.id.widget_right, R.id.widget_case)) v.setTextColor(id, DIM)
+                val seen = last?.let { "Not connected · seen " + java.text.SimpleDateFormat(
+                    if (System.currentTimeMillis() - it.t < 86_400_000L) "HH:mm" else "d MMM", java.util.Locale.getDefault()).format(java.util.Date(it.t)) }
+                v.setTextViewText(R.id.widget_status, seen ?: "Not connected")
                 v.setViewVisibility(R.id.widget_status, View.VISIBLE)
-                v.setViewVisibility(R.id.widget_values, View.GONE)
+                v.setViewVisibility(R.id.widget_values, View.VISIBLE)
                 v.setViewVisibility(R.id.widget_buttons, View.GONE)
             }
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java),
