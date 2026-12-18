@@ -59,8 +59,10 @@ class BatteryWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.widget_right, pct(last?.right))
                 v.setTextViewText(R.id.widget_case, pct(last?.case ?: AppState.deviceName.let { Settings(ctx).lastCase(it)?.first }))
                 for (id in listOf(R.id.widget_left, R.id.widget_right, R.id.widget_case)) v.setTextColor(id, DIM)
-                val seen = last?.let { "Not connected · seen " + java.text.SimpleDateFormat(
-                    if (System.currentTimeMillis() - it.t < 86_400_000L) "HH:mm" else "d MMM", java.util.Locale.getDefault()).format(java.util.Date(it.t)) }
+                // time in the phone's own 12- or 24-hour style; the date if it was over a day ago
+                val seen = last?.let { "Not connected · seen " + (
+                    if (System.currentTimeMillis() - it.t < 86_400_000L) android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(it.t))
+                    else java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it.t))) }
                 v.setTextViewText(R.id.widget_status, seen ?: "Not connected")
                 v.setViewVisibility(R.id.widget_status, View.VISIBLE)
                 v.setViewVisibility(R.id.widget_values, View.VISIBLE)
