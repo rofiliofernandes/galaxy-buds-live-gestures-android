@@ -20,12 +20,14 @@ import android.animation.ValueAnimator
 import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * iPhone-style pop-up when the buds connect: a card slides in from the bottom (or top) showing both
- * earbuds and the case with their battery, then hides after a few seconds.
+ * Pop-up when the buds connect, like Samsung's: a card slides in from the bottom (or top) showing the open
+ * case with both earbuds in it and the battery of each, then hides after a few seconds.
  * Needs "Display over other apps"; without it a short heads-up notification is shown instead.
  */
 object ConnectPopup {
@@ -58,12 +60,19 @@ object ConnectPopup {
             text = s; textSize = size; setTextColor(color); gravity = Gravity.CENTER
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-        val popIns = mutableListOf<View>()            // pictures that drop in one after another
+        val popIns = mutableListOf<View>()            // earbuds that drop into the case one after another
         val counters = mutableListOf<Pair<TextView, Int>>()   // percentages that count up
-        fun budColumn(bud: View, pct: Int) = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(bud); popIns += bud
-            val t = text("0%", 15f, Ui.C.TEXT, bold = true).apply { setPadding(0, dp(6), 0, 0) }
+        // One battery reading: the bud or case outline (as on the widget) and the percentage
+        fun stat(icon: Int, letter: String?, pct: Int, iconWidthDp: Int) = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(FrameLayout(ctx).apply {
+                addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.C.TEXT) },
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                if (letter != null) addView(text(letter, 9f, Ui.C.TEXT, bold = true).apply {
+                    setPadding(if (letter == "R") dp(2) else 0, dp(6), if (letter == "L") dp(2) else 0, 0)
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }, LinearLayout.LayoutParams(dp(iconWidthDp), dp(28)))
+            val t = text("0%", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, 0, 0) }
             addView(t); counters += t to pct
         }
 
@@ -73,31 +82,20 @@ object ConnectPopup {
             background = GradientDrawable().apply { setColor(Color.parseColor("#F21C1C20")); cornerRadius = dp(28).toFloat() }
             elevation = dp(8).toFloat()
             addView(text(AppState.deviceName.ifEmpty { "Galaxy Buds" }, 17f, Ui.C.TEXT, bold = true))
-            addView(text("Connected", 13f, Ui.C.SUB).apply { setPadding(0, dp(2), 0, dp(12)) })
-            // Two equal halves – earbuds on the left, case on the right – so the content is
-            // always centred in the card whatever the picture and text sizes are.
-            fun half() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            val buds = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-                addView(budColumn(BudImages.view(ctx, right = false, heightDp = 72), Buds.batteryL))
-                addView(View(ctx), LinearLayout.LayoutParams(dp(8), 1))
-                addView(budColumn(BudImages.view(ctx, right = true, heightDp = 72), Buds.batteryR))
-            }
+            addView(text("Connected", 13f, Ui.C.SUB).apply { setPadding(0, dp(2), 0, dp(10)) })
+            // The open case in the buds' colour, with the real earbud pictures sitting in it – like Samsung's card
+            val (case, left, right) = OpenCaseView.withBuds(ctx, 150)
+            popIns += left; popIns += right
+            addView(case, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
-                val c = Buds.caseBattery
-                if (c == null) addView(buds, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-                else {
-                    addView(buds, half())
-                    addView(LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-                        addView(View(ctx).apply {
-                            background = GradientDrawable().apply { setColor(Color.parseColor("#3A3A42")); cornerRadius = dp(14).toFloat() }
-                            popIns += this
-                        }, LinearLayout.LayoutParams(dp(56), dp(44)))
-                        addView(text("Case", 12f, Ui.C.SUB).apply { setPadding(0, dp(8), 0, 0) })
-                        addView(text("0%", 15f, Ui.C.TEXT, bold = true).also { counters += it to c })
-                    }, half())
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                setPadding(0, dp(16), 0, 0)
+                addView(stat(R.drawable.ic_bud_left, "L", Buds.batteryL, 18))
+                addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
+                addView(stat(R.drawable.ic_bud_right, "R", Buds.batteryR, 18))
+                Buds.caseBattery?.let { c ->
+                    addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
+                    addView(stat(R.drawable.ic_case, null, c, 28))
                 }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             setOnClickListener {
