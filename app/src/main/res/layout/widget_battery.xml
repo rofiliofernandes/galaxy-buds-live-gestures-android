@@ -57,12 +57,12 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <FrameLayout android:layout_width="22dp" android:layout_height="22dp">
+                <FrameLayout android:layout_width="16dp" android:layout_height="24dp">
                     <ImageView android:id="@+id/widget_left_icon" android:layout_width="match_parent" android:layout_height="match_parent"
                         android:src="@drawable/ic_bud_left" />
                     <TextView android:layout_width="match_parent" android:layout_height="match_parent"
                         android:id="@+id/widget_left_letter"
-                        android:gravity="center_vertical|start" android:paddingStart="5dp" android:paddingEnd="5dp" android:paddingTop="1dp"
+                        android:gravity="center" android:paddingEnd="2dp" android:paddingTop="5dp"
                         android:text="L" android:textColor="#FAFAFA" android:textSize="8sp" android:textStyle="bold" />
                 </FrameLayout>
                 <TextView android:id="@+id/widget_left" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -75,12 +75,12 @@
                 android:layout_marginStart="14dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <FrameLayout android:layout_width="22dp" android:layout_height="22dp">
+                <FrameLayout android:layout_width="16dp" android:layout_height="24dp">
                     <ImageView android:id="@+id/widget_right_icon" android:layout_width="match_parent" android:layout_height="match_parent"
                         android:src="@drawable/ic_bud_right" />
                     <TextView android:layout_width="match_parent" android:layout_height="match_parent"
                         android:id="@+id/widget_right_letter"
-                        android:gravity="center_vertical|end" android:paddingStart="5dp" android:paddingEnd="5dp" android:paddingTop="1dp"
+                        android:gravity="center" android:paddingStart="2dp" android:paddingTop="5dp"
                         android:text="R" android:textColor="#FAFAFA" android:textSize="8sp" android:textStyle="bold" />
                 </FrameLayout>
                 <TextView android:id="@+id/widget_right" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -93,7 +93,7 @@
                 android:layout_marginStart="14dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <FrameLayout android:layout_width="22dp" android:layout_height="22dp">
+                <FrameLayout android:layout_width="24dp" android:layout_height="24dp">
                     <ImageView android:id="@+id/widget_case_icon" android:layout_width="match_parent" android:layout_height="match_parent"
                         android:src="@drawable/ic_case" />
                 </FrameLayout>

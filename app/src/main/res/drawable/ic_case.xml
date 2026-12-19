@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Outline of the charging case: lid line and the light -->
+<!-- Outline of the Buds Live charging case (rounded square): lid line and the light -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="#FAFAFA" android:strokeWidth="1.6"
-        android:pathData="M8,5 H16 A6,6 0 0 1 22,11 V13 A6,6 0 0 1 16,19 H8 A6,6 0 0 1 2,13 V11 A6,6 0 0 1 8,5 Z" />
-    <path android:strokeColor="#FAFAFA" android:strokeWidth="1.2" android:pathData="M2.4,10.5 H21.6" />
-    <path android:fillColor="#FAFAFA" android:pathData="M11,15 A1,1 0 1 0 13,15 A1,1 0 1 0 11,15 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FAFAFA" android:strokeWidth="1.5"
+        android:pathData="M8.5,3.5 H15.5 A6,6 0 0 1 21.5,9.5 V14.5 A6,6 0 0 1 15.5,20.5 H8.5 A6,6 0 0 1 2.5,14.5 V9.5 A6,6 0 0 1 8.5,3.5 Z" />
+    <path android:strokeColor="#FAFAFA" android:strokeWidth="1.1" android:pathData="M2.9,9.6 H21.1" />
+    <path android:fillColor="#FAFAFA" android:pathData="M11.1,16 A0.9,0.9 0 1 0 12.9,16 A0.9,0.9 0 1 0 11.1,16 Z" />
 </vector>
