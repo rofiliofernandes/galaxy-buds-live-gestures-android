@@ -19,6 +19,14 @@ class BatteryWidget : AppWidgetProvider() {
         private const val BRIGHT = 0xFFFAFAFA.toInt()
         private const val DIM = 0xFF9A9AA0.toInt()
 
+        /** Numbers, bud and case outlines and the L / R letters: bright when live, grey when last known. */
+        private fun tint(v: RemoteViews, color: Int) {
+            for (id in listOf(R.id.widget_left, R.id.widget_right, R.id.widget_case, R.id.widget_left_letter, R.id.widget_right_letter))
+                v.setTextColor(id, color)
+            for (id in listOf(R.id.widget_left_icon, R.id.widget_right_icon, R.id.widget_case_icon))
+                v.setInt(id, "setColorFilter", color)
+        }
+
         /** Redraws all widgets (cheap no-op if nothing visible changed). */
         fun update(ctx: Context, force: Boolean = false) {
             val connected = Buds.connected && GestureService.instance != null
@@ -34,7 +42,7 @@ class BatteryWidget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, R.layout.widget_battery)
             v.setTextViewText(R.id.widget_title, if (connected) AppState.deviceName.ifEmpty { "Galaxy Buds" } else "Galaxy Buds")
             if (connected) {
-                for (id in listOf(R.id.widget_left, R.id.widget_right, R.id.widget_case)) v.setTextColor(id, BRIGHT)
+                tint(v, BRIGHT)
                 v.setTextViewText(R.id.widget_left, "${Buds.batteryL}%")
                 v.setTextViewText(R.id.widget_right, "${Buds.batteryR}%")
                 // "~" = last known (the case only reports with a bud inside)
@@ -58,7 +66,7 @@ class BatteryWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.widget_left, pct(last?.left))
                 v.setTextViewText(R.id.widget_right, pct(last?.right))
                 v.setTextViewText(R.id.widget_case, pct(last?.case ?: AppState.deviceName.let { Settings(ctx).lastCase(it)?.first }))
-                for (id in listOf(R.id.widget_left, R.id.widget_right, R.id.widget_case)) v.setTextColor(id, DIM)
+                tint(v, DIM)
                 // time in the phone's own 12- or 24-hour style; the date if it was over a day ago
                 val seen = last?.let { "Not connected · seen " + (
                     if (System.currentTimeMillis() - it.t < 86_400_000L) android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(it.t))
