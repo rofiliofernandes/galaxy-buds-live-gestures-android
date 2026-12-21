@@ -61,10 +61,9 @@ object ConnectPopup {
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         val popIns = mutableListOf<View>()            // earbuds that drop into the case one after another
-        val counters = mutableListOf<Pair<TextView, Int>>()   // percentages that count up
+        val readings = mutableListOf<Reading>()        // L, R and case: count up, and follow the buds while the card shows
         // One battery reading: the bud or case outline (as on the widget) and the percentage
-        var caseText: TextView? = null
-        fun stat(icon: Int, letter: String?, pct: Int?, iconWidthDp: Int) = LinearLayout(ctx).apply {
+        fun stat(icon: Int, letter: String?, read: () -> Int?, iconWidthDp: Int) = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(FrameLayout(ctx).apply {
                 addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.C.TEXT) },
@@ -73,9 +72,9 @@ object ConnectPopup {
                     setPadding(if (letter == "R") dp(2) else 0, dp(6), if (letter == "L") dp(2) else 0, 0)
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }, LinearLayout.LayoutParams(dp(iconWidthDp), dp(28)))
-            val t = text(if (pct == null) "–" else "0%", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, 0, 0) }
+            val t = text("–", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, 0, 0) }
             addView(t)
-            if (pct != null) counters += t to pct else caseText = t
+            readings += Reading(t, read, isCase = letter == null)
         }
 
         val card = LinearLayout(ctx).apply {
@@ -92,13 +91,13 @@ object ConnectPopup {
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
                 setPadding(0, dp(16), 0, 0)
-                addView(stat(R.drawable.ic_bud_left, "L", Buds.batteryL, 18))
+                addView(stat(R.drawable.ic_bud_left, "L", { Buds.batteryL }, 18))
                 addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
-                addView(stat(R.drawable.ic_bud_right, "R", Buds.batteryR, 18))
+                addView(stat(R.drawable.ic_bud_right, "R", { Buds.batteryR }, 18))
                 // The case always gets its slot: right after connecting its level often hasn't
                 // arrived yet (21 Dec: the card showed only L and R), so it fills in when it does
                 addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
-                addView(stat(R.drawable.ic_case, null, Buds.caseBattery, 28))
+                addView(stat(R.drawable.ic_case, null, { Buds.caseBattery }, 28))
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             setOnClickListener {
                 dismiss(ctx)
@@ -133,13 +132,7 @@ object ConnectPopup {
                 v.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
                     .setStartDelay(250L + i * 120L).setDuration(420).setInterpolator(OvershootInterpolator(1.6f)).start()
             }
-            counters.forEachIndexed { i, (tv, target) ->
-                ValueAnimator.ofInt(0, target).apply {
-                    startDelay = 350L + i * 120L; duration = 700; interpolator = DecelerateInterpolator()
-                    addUpdateListener { tv.text = "${it.animatedValue}%" }
-                    start()
-                }
-            }
+            readings.forEachIndexed { i, r -> r.update(350L + i * 120L) }
             // Swipe down to dismiss; a tap opens the app
             var downY = 0f
             card.setOnTouchListener { v, e ->
@@ -164,26 +157,42 @@ object ConnectPopup {
             }
             autoHideCtx = ctx
             main.postDelayed(autoHide, SHOW_MS)
-            caseText?.let { tv -> waitForCase(tv, holder, System.currentTimeMillis()) }
+            follow(readings, holder)
         } catch (e: Exception) {
             AppState.detail("Couldn't show pop-up: ${e.message}")
             showNotification(ctx)
         }
     }
 
-    /** Counts the case battery up as soon as the case reports it (checks for the length of the card). */
-    private fun waitForCase(tv: TextView, card: View, since: Long) {
+    /**
+     * One percentage on the card. Right after the case opens a bud often reports 0 until it has
+     * linked up with the other one (21 Dec: the card said L 0% while the widget said 100%), and the
+     * case reports a moment later – so a missing or 0 reading shows "–" and counts up when it arrives.
+     */
+    private class Reading(val tv: TextView, val read: () -> Int?, val isCase: Boolean) {
+        var shown: Int? = null
+        private var anim: ValueAnimator? = null
+        fun update(delay: Long = 0) {
+            val v = read()?.takeIf { if (isCase) it >= 0 else it > 0 } ?: return
+            if (v == shown) return
+            val from = shown ?: 0
+            shown = v
+            anim?.cancel()
+            anim = ValueAnimator.ofInt(from, v).apply {
+                startDelay = delay; duration = 700; interpolator = DecelerateInterpolator()
+                addUpdateListener { tv.text = "${it.animatedValue}%" }
+                start()
+            }
+        }
+    }
+
+    /** Keeps the numbers in step with the buds for as long as this card is on screen. */
+    private fun follow(readings: List<Reading>, card: View) {
         main.postDelayed({
             if (current !== card) return@postDelayed
-            val c = Buds.caseBattery
-            if (c != null) {
-                ValueAnimator.ofInt(0, c).apply {
-                    duration = 700; interpolator = DecelerateInterpolator()
-                    addUpdateListener { tv.text = "${it.animatedValue}%" }
-                    start()
-                }
-            } else if (System.currentTimeMillis() - since < SHOW_MS) waitForCase(tv, card, since)
-        }, 250)
+            readings.forEach { it.update() }
+            follow(readings, card)
+        }, 300)
     }
 
     private var autoHideCtx: Context? = null
