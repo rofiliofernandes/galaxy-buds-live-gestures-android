@@ -63,7 +63,8 @@ object ConnectPopup {
         val popIns = mutableListOf<View>()            // earbuds that drop into the case one after another
         val counters = mutableListOf<Pair<TextView, Int>>()   // percentages that count up
         // One battery reading: the bud or case outline (as on the widget) and the percentage
-        fun stat(icon: Int, letter: String?, pct: Int, iconWidthDp: Int) = LinearLayout(ctx).apply {
+        var caseText: TextView? = null
+        fun stat(icon: Int, letter: String?, pct: Int?, iconWidthDp: Int) = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(FrameLayout(ctx).apply {
                 addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.C.TEXT) },
@@ -72,8 +73,9 @@ object ConnectPopup {
                     setPadding(if (letter == "R") dp(2) else 0, dp(6), if (letter == "L") dp(2) else 0, 0)
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }, LinearLayout.LayoutParams(dp(iconWidthDp), dp(28)))
-            val t = text("0%", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, 0, 0) }
-            addView(t); counters += t to pct
+            val t = text(if (pct == null) "–" else "0%", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, 0, 0) }
+            addView(t)
+            if (pct != null) counters += t to pct else caseText = t
         }
 
         val card = LinearLayout(ctx).apply {
@@ -93,10 +95,10 @@ object ConnectPopup {
                 addView(stat(R.drawable.ic_bud_left, "L", Buds.batteryL, 18))
                 addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
                 addView(stat(R.drawable.ic_bud_right, "R", Buds.batteryR, 18))
-                Buds.caseBattery?.let { c ->
-                    addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
-                    addView(stat(R.drawable.ic_case, null, c, 28))
-                }
+                // The case always gets its slot: right after connecting its level often hasn't
+                // arrived yet (21 Dec: the card showed only L and R), so it fills in when it does
+                addView(View(ctx), LinearLayout.LayoutParams(dp(24), 1))
+                addView(stat(R.drawable.ic_case, null, Buds.caseBattery, 28))
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             setOnClickListener {
                 dismiss(ctx)
@@ -162,10 +164,26 @@ object ConnectPopup {
             }
             autoHideCtx = ctx
             main.postDelayed(autoHide, SHOW_MS)
+            caseText?.let { tv -> waitForCase(tv, holder, System.currentTimeMillis()) }
         } catch (e: Exception) {
             AppState.detail("Couldn't show pop-up: ${e.message}")
             showNotification(ctx)
         }
+    }
+
+    /** Counts the case battery up as soon as the case reports it (checks for the length of the card). */
+    private fun waitForCase(tv: TextView, card: View, since: Long) {
+        main.postDelayed({
+            if (current !== card) return@postDelayed
+            val c = Buds.caseBattery
+            if (c != null) {
+                ValueAnimator.ofInt(0, c).apply {
+                    duration = 700; interpolator = DecelerateInterpolator()
+                    addUpdateListener { tv.text = "${it.animatedValue}%" }
+                    start()
+                }
+            } else if (System.currentTimeMillis() - since < SHOW_MS) waitForCase(tv, card, since)
+        }, 250)
     }
 
     private var autoHideCtx: Context? = null
