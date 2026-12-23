@@ -634,4 +634,24 @@ class LogicTest {
         assertEquals(null, BudsProtocol.parseTap(hex("01 05 01 31 00 3f 70 00 00 2c 13 80 05 01 40 00 01 00 00 da 43 eb 3a e4 e3")))
         assertEquals(null, BudsProtocol.parseTap(hex("01 07 01 31 00 02 a0 00 00 2c 13 e0 05 01 40 00 01 00 00 da 43 eb 3a 1c e3")))
     }
+
+    /** Touch reports (time, left, kind) → what the slow double tap made of them. */
+    private fun slow(vararg e: Triple<Double, Boolean, Int>) = SlowDoubleTap().let { d -> e.map { d.onTouch(it.first, it.second, it.third) } }
+    private val NO = SlowDoubleTap.Result.NO
+    private val YES = SlowDoubleTap.Result.YES
+    private val WAIT = SlowDoubleTap.Result.WAIT
+
+    @Test fun slowDoubleTapsFromRealCalls() {   // 23 Dec, WhatsApp call: 18:16:39, 18:15:21, 18:06:06
+        assertEquals(listOf(NO, YES), slow(Triple(0.0, true, 4), Triple(1.134, true, 1)))
+        assertEquals(listOf(NO, YES), slow(Triple(0.0, true, 4), Triple(1.007, true, 1)))
+        assertEquals(listOf(NO, WAIT), slow(Triple(0.0, true, 1), Triple(0.502, true, 4)))
+    }
+
+    @Test fun notASlowDoubleTap() {
+        assertEquals(listOf(NO, NO), slow(Triple(0.0, true, 4), Triple(0.495, true, 5)))    // holding for volume
+        assertEquals(listOf(NO, NO, NO), slow(Triple(0.0, true, 4), Triple(0.5, true, 5), Triple(1.0, true, 1)))
+        assertEquals(listOf(NO, NO), slow(Triple(0.0, true, 1), Triple(0.5, false, 1)))     // one on each bud
+        assertEquals(listOf(NO, NO), slow(Triple(0.0, true, 1), Triple(2.0, true, 1)))      // too far apart
+        assertEquals(listOf(NO, NO), slow(Triple(0.0, true, 4), Triple(0.8, true, 4)))      // two brushes, no tap
+    }
 }
