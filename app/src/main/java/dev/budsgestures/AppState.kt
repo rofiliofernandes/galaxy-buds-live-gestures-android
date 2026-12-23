@@ -131,6 +131,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("testMode", true)
         set(v) = p.edit().putBoolean("testMode", v).apply()
 
+    /** With music playing, a quick head tilt skips songs: right = next, left = previous. */
+    var tiltSkip: Boolean
+        get() = p.getBoolean("tiltSkip", true)
+        set(v) = p.edit().putBoolean("tiltSkip", v).apply()
+
     var mediaGestures: Boolean
         get() = p.getBoolean("mediaGestures", true)
         set(v) = p.edit().putBoolean("mediaGestures", v).apply()

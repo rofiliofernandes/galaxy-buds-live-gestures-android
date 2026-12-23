@@ -21,7 +21,7 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 |---|---|---|
 | Call ringing | Nod once = answer · Shake once = decline | Touch & hold = decline (optional) |
 | In a call | – | Double tap or touch & hold = end the call |
-| Music & videos | Nod = play · Shake = pause (once, or twice in settings) | Double tap = next · Triple tap = previous |
+| Music & videos | Nod = play · Shake = pause (once, or twice in settings) · Quick tilt right = next song, left = previous | Double tap = next · Triple tap = previous |
 
 - Works for normal phone calls and WhatsApp calls.
 - **Say who's calling:** the caller's name is spoken in your buds ("Call from Mum, on WhatsApp"; unsaved numbers are "Unknown caller").

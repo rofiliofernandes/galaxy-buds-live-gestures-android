@@ -268,6 +268,8 @@ class PageActivity : Activity() {
                 else "Tap to allow call log and contacts – otherwise phone calls are just \"Incoming call\""
             }) { askCallerPermissions() },
             ui.switchRow("Music", "Nod to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
+            ui.switchRow("Skip songs with a quick tilt", "While music plays: tilt your head right and straight back for the next song, left and back for the previous one",
+                get = { settings.tiltSkip }) { settings.tiltSkip = it },
             ui.segmented("For music, nod or shake", null, listOf("Once", "Twice"),
                 get = { if (settings.singleMusic) 0 else 1 }) { settings.singleMusic = it == 0 },
         ))

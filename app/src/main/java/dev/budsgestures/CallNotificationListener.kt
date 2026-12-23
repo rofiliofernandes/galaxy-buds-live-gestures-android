@@ -253,6 +253,14 @@ class CallNotificationListener : NotificationListenerService() {
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); return "Pause"
     }
 
+    /** Next / previous song in the player that's playing; null if nothing is playing.
+     *  (Most players go back to the start of the song first if it's a few seconds in.) */
+    fun skip(next: Boolean): String? {
+        val c = controllers().firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: return null
+        if (next) c.transportControls.skipToNext() else c.transportControls.skipToPrevious()
+        return "${if (next) "Next" else "Previous"} song (${appLabelForMedia(c)})"
+    }
+
     private fun appLabelForMedia(c: MediaController) = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(c.packageName, 0)).toString()
     } catch (e: Exception) { c.packageName }

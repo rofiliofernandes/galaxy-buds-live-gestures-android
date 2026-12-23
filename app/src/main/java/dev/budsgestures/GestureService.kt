@@ -195,7 +195,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (ms - peakStart >= 1000) {
             if (peakStart != 0L) {
                 val (n, t) = settings.thresholds()
-                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · tilt %.2f · %d samples, axes %s"
+                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · tilt %.2f (quick tilt needs 0.25) · %d samples, axes %s"
                     .format(peakNod, n, peakTurn, t, peakTilt, peakSamples, detector.axesSource))
             }
             peakStart = ms; peakNod = 0.0; peakTurn = 0.0; peakTilt = 0.0; peakSamples = 0
@@ -532,6 +532,8 @@ class GestureService : Service(), BudsLink.Listener {
         }
         detector.lookUpEnabled = settings.lookUpAssistant && settings.gesturesOn &&
             AppState.gestureCallState() == CallState.IDLE && !AppState.practising
+        detector.quickTiltEnabled = settings.tiltSkip && settings.mediaGestures && settings.gesturesOn &&
+            AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
         recordSample(q, g)
         detector.nearMiss?.let { miss ->
@@ -736,11 +738,31 @@ class GestureService : Service(), BudsLink.Listener {
         } catch (e: Exception) { "couldn't start Gemini: ${e.message}" }
     }
 
+    /** Quick tilt with music playing: right = next song, left = previous. The song changing is
+     *  the confirmation, so no beep. */
+    private fun skipSong(next: Boolean) {
+        val name = "Quick tilt ${if (next) "right" else "left"}"
+        val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+        if (!wearing) { AppState.detail("$name ignored – buds not in your ears"); return }
+        val l = CallNotificationListener.instance ?: run { AppState.log("$name, but notification access is off"); return }
+        if (settings.testMode) {
+            if (l.isPlaying()) AppState.log("$name – would play the ${if (next) "next" else "previous"} song (test mode)")
+            else AppState.detail("$name – nothing playing (test mode)")
+            return
+        }
+        val r = l.skip(next)
+        if (r == null) AppState.detail("$name ignored – no music playing")
+        else { AppState.log("$name → $r"); updateNotification(r) }
+    }
+
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
         val state = AppState.gestureCallState()
         val practice = AppState.practising
 
         when (g) {
+            GestureDetector.Gesture.QUICK_TILT_LEFT, GestureDetector.Gesture.QUICK_TILT_RIGHT -> {
+                skipSong(next = g == GestureDetector.Gesture.QUICK_TILT_RIGHT); return
+            }
             GestureDetector.Gesture.LOOK_UP -> {
                 val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
                 if (!wearingNow) return
