@@ -3,6 +3,8 @@ package dev.budsgestures
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Invisible screen that opens the phone's own assistant (Gemini, when it's set as the digital
@@ -31,6 +33,7 @@ class AssistActivity : Activity() {
             else -> "couldn't open Gemini – is it installed and set as the digital assistant?"
         }
         AppState.log("Look up → $how")
+        if (!how.startsWith("couldn't")) pressMicSoon()
         finish()
         overridePendingTransition(0, 0)
     }
@@ -42,5 +45,25 @@ class AssistActivity : Activity() {
 
     companion object {
         const val GEMINI = "com.google.android.apps.bard"
+        private val main = Handler(Looper.getMainLooper())
+
+        /** Gemini opens ready for typing – press its mic so you can just talk (23 Dec). Tries for
+         *  a few seconds while Gemini comes up. Needs the accessibility service (Shorts & Reels). */
+        fun pressMicSoon(attempt: Int = 0) {
+            main.postDelayed({
+                val screen = ScreenTapService.instance
+                if (screen == null) {
+                    AppState.log("Gemini: couldn't press the mic – turn on \"Shorts & Reels\" (Accessibility) for Buds Gestures")
+                    return@postDelayed
+                }
+                val r = screen.pressGeminiMic()
+                when {
+                    r != null -> AppState.log("Gemini: $r")
+                    attempt < 10 -> pressMicSoon(attempt + 1)
+                    else -> AppState.log("Gemini: couldn't find the mic button" +
+                        screen.lastGeminiLabels.takeIf { it.isNotEmpty() }?.let { " (saw: ${it.joinToString()})" }.orEmpty())
+                }
+            }, if (attempt == 0) 700L else 300L)
+        }
     }
 }
