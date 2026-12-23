@@ -165,7 +165,7 @@ class PageActivity : Activity() {
         root.addView(ui.card(
             ui.actionRow("Tap to pause Shorts & Reels", sub = {
                 if (ScreenTapService.instance != null) "On – a tap on either bud pauses and plays"
-                else "Off – tap here, then turn on \"Buds Gestures – tap for Shorts & Reels\""
+                else "Off – tap here, then turn on \"Galaxy Buds – tap for Shorts & Reels\""
             }) { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
         ))
         root.addView(ui.note("Shorts and Reels ignore the buds' play/pause, so the app taps the middle of the screen for you – " +

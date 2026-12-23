@@ -731,7 +731,7 @@ class GestureService : Service(), BudsLink.Listener {
      *  AssistActivity does the opening and logs how it went. */
     private fun startAssistant(): String {
         if (!android.provider.Settings.canDrawOverlays(this))
-            return "couldn't start Gemini – allow \"Display over other apps\" for Buds Gestures"
+            return "couldn't start Gemini – allow \"Display over other apps\" for Galaxy Buds"
         return try {
             startActivity(Intent(this, AssistActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             "opening Gemini"

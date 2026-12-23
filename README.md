@@ -1,4 +1,4 @@
-# Buds Gestures (Android)
+# Galaxy Buds (Android)
 
 Head gestures and hands-free call controls for **Galaxy Buds Live** on any Android phone — works with **WhatsApp** calls too.
 
@@ -48,9 +48,9 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 
 1. Download `BudsGestures-apk` from the latest run on this repo's **Actions** tab, unzip, copy the APK to the phone and open it (allow installing from this source). Later builds install as updates.
 2. **Galaxy Wearable must let go of the Buds:** Settings → Apps → *Galaxy Buds Live Manager* (show system apps if needed) → **Disable** (or Force stop). Only one app can use the Buds' settings channel. Re-enable it any time you want Wearable back.
-3. Open **Buds Gestures**:
+3. Open **Galaxy Buds**:
    - **Grant permissions** (Bluetooth, phone, notifications).
-   - **Allow notification access** (needed for WhatsApp calls and music). Android blocks this for sideloaded apps at first: if the switch is greyed out, go to Settings → Apps → Buds Gestures → ⋮ (top right) → **Allow restricted settings**, then try again.
+   - **Allow notification access** (needed for WhatsApp calls and music). Android blocks this for sideloaded apps at first: if the switch is greyed out, go to Settings → Apps → Galaxy Buds → ⋮ (top right) → **Allow restricted settings**, then try again.
    - Connect your buds. The status should change to *Connected to Galaxy Buds Live…*.
    - Go to **Head gestures → Calibrate** and follow the steps, sitting upright.
    - Try a **Practice call**.

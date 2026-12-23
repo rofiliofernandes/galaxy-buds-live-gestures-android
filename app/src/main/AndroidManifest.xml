@@ -26,7 +26,7 @@
     </queries>
 
     <application
-        android:label="Buds Gestures"
+        android:label="Galaxy Buds"
         android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:allowBackup="false">
@@ -75,7 +75,7 @@
         <service
             android:name=".CallNotificationListener"
             android:exported="true"
-            android:label="Buds Gestures"
+            android:label="Galaxy Buds"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -85,7 +85,7 @@
         <service
             android:name=".ScreenTapService"
             android:exported="true"
-            android:label="Buds Gestures – tap for Shorts &amp; Reels"
+            android:label="Galaxy Buds – tap for Shorts &amp; Reels"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

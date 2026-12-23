@@ -81,7 +81,7 @@ class CalibrateActivity : Activity() {
             (layoutParams as LinearLayout.LayoutParams).apply { topMargin = ui.dp(20); leftMargin = ui.dp(12); rightMargin = ui.dp(12) }
         })
         share = ui.bigButton(label = { "Share the recording" }, primary = { false }) {
-            val text = "Buds Gestures head recording – ${AppState.deviceName}\nSteps: 0 still, 1 turn left & back x2, 2 still, 3 nod x2, 4 still, 5 tilt left & hold\n" +
+            val text = "Galaxy Buds head recording – ${AppState.deviceName}\nSteps: 0 still, 1 turn left & back x2, 2 still, 3 nod x2, 4 still, 5 tilt left & hold\n" +
                 synchronized(raw) { raw.toString() }
             startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                 type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text)

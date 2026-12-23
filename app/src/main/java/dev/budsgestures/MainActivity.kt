@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         AppState.init(this)
         settings = Settings(this)
         ui = Ui(this)
-        val root = ui.screen("Buds Gestures", "Head & touch controls for Galaxy Buds Live")
+        val root = ui.screen("Galaxy Buds", "Head & touch controls for Galaxy Buds Live")
 
         root.addView(statusCard())
         root.addView(setupSection())

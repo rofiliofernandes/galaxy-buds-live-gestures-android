@@ -25,13 +25,13 @@ class LogActivity : Activity() {
     companion object {
         fun copyToClipboard(ctx: Context, text: String) {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Buds Gestures log", text))
+            cm.setPrimaryClip(ClipData.newPlainText("Galaxy Buds log", text))
             // Android 13+ shows its own "copied" confirmation
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(ctx, "Log copied", Toast.LENGTH_SHORT).show()
         }
 
         fun exportText(ctx: Context, details: Boolean): String = buildString {
-            append("Buds Gestures log – ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n")
+            append("Galaxy Buds log – ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n")
             append("Connection: ${AppState.connection}\n\n")
             AppState.logLines(details, fullDate = true).forEach { append(it).append('\n') }
         }

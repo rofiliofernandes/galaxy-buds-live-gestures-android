@@ -53,7 +53,7 @@ class AssistActivity : Activity() {
             main.postDelayed({
                 val screen = ScreenTapService.instance
                 if (screen == null) {
-                    AppState.log("Gemini: couldn't press the mic – turn on \"Shorts & Reels\" (Accessibility) for Buds Gestures")
+                    AppState.log("Gemini: couldn't press the mic – turn on \"Shorts & Reels\" (Accessibility) for Galaxy Buds")
                     return@postDelayed
                 }
                 val r = screen.pressGeminiMic()
