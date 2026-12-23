@@ -749,18 +749,15 @@ class GestureService : Service(), BudsLink.Listener {
     // ---------------------------------------------------- head gestures (main thread)
 
     /** Gemini (or whichever assistant is the phone's default), listening through the buds.
-     *  Starting it from the background needs "Display over other apps". */
+     *  Starting a screen from the background needs "Display over other apps". The invisible
+     *  AssistActivity does the opening and logs how it went. */
     private fun startAssistant(): String {
         if (!android.provider.Settings.canDrawOverlays(this))
             return "couldn't start Gemini – allow \"Display over other apps\" for Buds Gestures"
-        for (action in listOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)) {
-            try {
-                startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return "started Gemini"
-            } catch (_: android.content.ActivityNotFoundException) {
-            } catch (e: Exception) { AppState.detail("Assistant ($action): ${e.message}") }
-        }
-        return "couldn't start Gemini – is it set as the phone's assistant?"
+        return try {
+            startActivity(Intent(this, AssistActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            "opening Gemini"
+        } catch (e: Exception) { "couldn't start Gemini: ${e.message}" }
     }
 
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
