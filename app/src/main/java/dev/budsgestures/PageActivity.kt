@@ -267,27 +267,17 @@ class PageActivity : Activity() {
                 if (callerPermissionsMissing().isEmpty()) "On – saved contacts are said by name"
                 else "Tap to allow call log and contacts – otherwise phone calls are just \"Incoming call\""
             }) { askCallerPermissions() },
-            ui.switchRow("Hang up", "Tilt your head left and hold – a beep every second – then the call ends. Straighten up to cancel.",
-                get = { settings.tiltHangUp }) { settings.tiltHangUp = it },
-            ui.segmented("Hold the tilt for", null, listOf("1 s", "2 s", "3 s", "4 s", "5 s"),
-                get = { settings.hangUpSeconds - 1 }) { settings.hangUpSeconds = it + 1; GestureService.instance?.applySettings() },
-            ui.segmented("Countdown beep", "Very loud also turns the call volume up for each beep, so the other person is briefly louder too",
-                listOf("Normal", "Loud", "Very loud"),
-                get = { settings.countdownLoudness }) { settings.countdownLoudness = it },
             ui.switchRow("Music", "Nod to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
             ui.segmented("For music, nod or shake", null, listOf("Once", "Twice"),
                 get = { if (settings.singleMusic) 0 else 1 }) { settings.singleMusic = it == 0 },
         ))
         root.addView(ui.sectionLabel("Practice"))
         root.addView(ui.card(
-            ui.actionRow("Practice call", staticSub = "Your phone rings – nod to answer, shake to decline, then tilt left & hold to hang up") {
-                PracticeCallActivity.start(this, inCall = false)
-            },
-            ui.actionRow("Practise hanging up", staticSub = "Starts already in a call – tilt left & hold") {
-                PracticeCallActivity.start(this, inCall = true)
+            ui.actionRow("Practice call", staticSub = "Your phone rings – nod to answer, shake to decline") {
+                PracticeCallActivity.start(this)
             },
         ))
-        root.addView(ui.note("Pretend calls only – nothing real is answered or hung up."))
+        root.addView(ui.note("Pretend calls only – nothing real is answered or declined."))
 
         root.addView(ui.sectionLabel("Live"))
         val live = ui.text("", 13f, Ui.C.SUB).apply { typeface = Typeface.MONOSPACE }

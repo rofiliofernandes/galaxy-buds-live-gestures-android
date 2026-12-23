@@ -149,7 +149,6 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("holdDeclines2", false)     // off: touch & hold stays for volume
         set(v) = p.edit().putBoolean("holdDeclines2", v).apply()
 
-    /** In a call: tilt head left (hold) -> beep -> nod = hang up */
     /** Last case battery reading for a pair, and when (the case only reports with a bud inside). */
     fun lastCase(device: String): Pair<Int, Long>? = p.getString("case_$device", null)?.split(",")
         ?.let { (v, t) -> v.toIntOrNull()?.let { it to (t.toLongOrNull() ?: 0L) } }
@@ -188,12 +187,6 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("announceCalls", true)
         set(v) = p.edit().putBoolean("announceCalls", v).apply()
 
-    /** Hang-up countdown beep: 0 normal, 1 loud (longer double pips), 2 very loud (also turns
-     *  the call volume to full for each beep). */
-    var countdownLoudness: Int
-        get() = p.getInt("countdownLoudness", 1)
-        set(v) = p.edit().putInt("countdownLoudness", v.coerceIn(0, 2)).apply()
-
     /** How fast touch & hold "Volume" changes the volume: 0 slow (half), 1 normal (the buds'
      *  own speed), 2 fast (double), 3 very fast (triple). */
     var holdVolumeSpeed: Int
@@ -209,10 +202,6 @@ class Settings(ctx: Context) {
     var lookUpAssistant: Boolean
         get() = p.getBoolean("lookUpAssistant", false)
         set(v) = p.edit().putBoolean("lookUpAssistant", v).apply()
-
-    var tiltHangUp: Boolean
-        get() = p.getBoolean("tiltHangUp", true)
-        set(v) = p.edit().putBoolean("tiltHangUp", v).apply()
 
 
     var leftHold: HoldAction
@@ -247,11 +236,6 @@ class Settings(ctx: Context) {
     var startOnBoot: Boolean
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
-
-    /** Seconds the head must stay tilted to hang up (1–3). */
-    var hangUpSeconds: Int
-        get() = p.getInt("hangUpSeconds3", 3)
-        set(v) = p.edit().putInt("hangUpSeconds3", v.coerceIn(1, 5)).apply()
 
     /** Music: one nod / shake (true, easier on the neck) or two (fewer accidents). */
     var singleMusic: Boolean

@@ -20,16 +20,15 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 | Situation | Head | Touch |
 |---|---|---|
 | Call ringing | Nod once = answer · Shake once = decline | Touch & hold = decline (optional) |
-| In a call | Tilt your head left and hold – a beep every second – the call ends after 1, 2 or 3 s. Straighten up to cancel. | Touch & hold = end the call |
-| Music & videos | Nod = play · Shake = pause (once, or twice in settings) | The buds' normal controls |
+| In a call | – | Double tap or touch & hold = end the call |
+| Music & videos | Nod = play · Shake = pause (once, or twice in settings) | Double tap = next · Triple tap = previous |
 
 - Works for normal phone calls and WhatsApp calls.
 - **Say who's calling:** the caller's name is spoken in your buds ("Call from Mum, on WhatsApp"; unsaved numbers are "Unknown caller").
 - **Touch & hold ends calls:** during a call the buds' touch & hold switches to ending the call, and goes back to your own setting (e.g. Volume) afterwards.
 - **Tells you when gestures stop working** ("Head gestures paused" / "…are back"), e.g. when the buds' motion sensor stops.
-- Getting up from leaning, adjusting a bud in your ear, or rolling over in bed doesn't hang up.
 - **Calibrate** once per pair (Head gestures → Fit) so the app knows how the buds sit in your ears.
-- **Practice call** lets you try everything without a real call. **Test mode** only beeps and logs.
+- **Practice call** lets you try answering and declining without a real call. **Test mode** only beeps and logs.
 
 ## Earbud features (like Galaxy Wearable / Galaxy Buds Client)
 

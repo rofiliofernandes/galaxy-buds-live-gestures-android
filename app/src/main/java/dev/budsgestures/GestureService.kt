@@ -142,7 +142,7 @@ class GestureService : Service(), BudsLink.Listener {
         main.postDelayed(stopIfStillDisconnected, 20_000)
     }
 
-    enum class PracticeEvent { ANSWERED, DECLINED, TICK, CANCELLED, HUNG_UP }
+    enum class PracticeEvent { ANSWERED, DECLINED }
 
     /** Set by the practice call screen to follow what the gestures did. */
     var practiceListener: ((PracticeEvent, Int) -> Unit)? = null
@@ -152,8 +152,7 @@ class GestureService : Service(), BudsLink.Listener {
         AppState.practiceState = state
         updateSensor()
         AppState.practiceUntil = SystemClock.elapsedRealtime() + seconds * 1000L
-        AppState.log(if (state == CallState.RINGING) "Practice: call ringing – nod once to answer or shake once to decline"
-                     else "Practice: in a call – tilt your head left and hold for ${settings.hangUpSeconds} s")
+        AppState.log("Practice: call ringing – nod once to answer or shake once to decline")
         main.removeCallbacks(practiceTimeout)
         main.postDelayed(practiceTimeout, seconds * 1000L)
         AppState.changed()
@@ -175,7 +174,6 @@ class GestureService : Service(), BudsLink.Listener {
     fun applySettings() {
         val (n, s) = settings.thresholds()
         detector.setThresholds(n, s)
-        detector.setHangUpSeconds(settings.hangUpSeconds)
         if (::link.isInitialized) updateSensor()
         axesFor = AppState.deviceName
         detector.setHeadAxes(settings.headAxes(axesFor))
@@ -197,7 +195,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (ms - peakStart >= 1000) {
             if (peakStart != 0L) {
                 val (n, t) = settings.thresholds()
-                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · tilt %.2f (needs 0.30) · %d samples, axes %s"
+                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · tilt %.2f · %d samples, axes %s"
                     .format(peakNod, n, peakTurn, t, peakTilt, peakSamples, detector.axesSource))
             }
             peakStart = ms; peakNod = 0.0; peakTurn = 0.0; peakTilt = 0.0; peakSamples = 0
@@ -207,23 +205,6 @@ class GestureService : Service(), BudsLink.Listener {
     private var warnedAxes = false
     private var lastAnswerMs = 0L
 
-    // During real calls: how much head-tracking data arrives and how far you tilted, every 3 s
-    private var callSamples = 0
-    private var callPeakTilt = 0.0
-    private var callPeakAbs = -9.0
-    private var callLogMs = 0L
-
-    private fun callDiagnostics() {
-        callSamples++
-        callPeakTilt = maxOf(callPeakTilt, detector.tiltAngle)
-        if (!detector.absTilt.isNaN()) callPeakAbs = maxOf(callPeakAbs, detector.absTilt)
-        val ms = ms0()
-        if (ms - callLogMs >= 3000) {
-            AppState.detail("In call: %.0f head-tracking samples/s · biggest left tilt %.2f (needs 0.20), from upright %.2f (needs 0.10)%s".format(
-                callSamples * 1000.0 / (ms - callLogMs), callPeakTilt, callPeakAbs, if (detector.drifting) " · sensor drifting" else ""))
-            callSamples = 0; callPeakTilt = 0.0; callPeakAbs = -9.0; callLogMs = ms
-        }
-    }
     /** While a call rings: how big the nods / shakes were, so a missed answer can be explained. */
     private var ringPeakNod = 0.0
     private var ringPeakShake = 0.0
@@ -314,8 +295,9 @@ class GestureService : Service(), BudsLink.Listener {
         val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
         val needed = isRecording || calibrationListener != null ||
             (settings.lookUpAssistant && settings.gesturesOn && wearingNow) ||   // look up for Gemini: any time you wear them AppState.practiceState != null || AppState.gesturesPageVisible ||
-            (settings.gesturesOn && (AppState.callState != CallState.IDLE ||
-                CallNotificationListener.instance?.hasPlayers() != false))
+            // in a call nothing uses the head any more (tilt to hang up was removed, 23 Dec)
+            (settings.gesturesOn && (AppState.callState == CallState.RINGING ||
+                (AppState.callState == CallState.IDLE && CallNotificationListener.instance?.hasPlayers() != false)))
         link.setSensorWanted(needed)
     }
 
@@ -530,11 +512,6 @@ class GestureService : Service(), BudsLink.Listener {
         if (state != CallState.RINGING) announcer?.stop()
         if (state == CallState.RINGING && lastCallState != CallState.RINGING) { ringLogMs = 0L; ringPeakNod = 0.0; ringPeakShake = 0.0; ringSamples = 0 }
         lastCallState = state
-        if (state == CallState.IN_CALL) {
-            callSamples = 0; callPeakTilt = 0.0; callLogMs = ms0()
-            AppState.detail("In a call: tilt hang-up ${if (settings.tiltHangUp) "on" else "OFF"}, " +
-                "test mode ${if (settings.testMode) "ON (won't really hang up)" else "off"}, head gestures ${if (settings.gesturesOn) "on" else "OFF"}")
-        }
         stopTapCatcher()
         updateHoldForCall(state)
         updateSensor()
@@ -600,7 +577,6 @@ class GestureService : Service(), BudsLink.Listener {
             lastUiMs = ms
         }
         if (AppState.practising) practicePeaks(mode)
-        else if (AppState.callState == CallState.IN_CALL) callDiagnostics()
         else if (AppState.callState == CallState.RINGING) ringDiagnostics()
         if (g != null) {
             AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f tilt %+.2f, axes ${detector.axesSource}".format(
@@ -764,34 +740,7 @@ class GestureService : Service(), BudsLink.Listener {
         val state = AppState.gestureCallState()
         val practice = AppState.practising
 
-        // In a call: tilt head left and hold -> beep every second -> hang up after 3 s
         when (g) {
-            GestureDetector.Gesture.TILT_TICK -> {
-                if (!settings.tiltHangUp && !practice) return
-                val secs = detector.tiltSeconds
-                if (secs == 1) AppState.log("Head tilted left – keep holding to hang up")
-                AppState.detail("Tilt held $secs s")
-                countdownBeep(practice, last = false)
-                if (practice) practiceEvent(PracticeEvent.TICK, secs)
-                return
-            }
-            GestureDetector.Gesture.TILT_CANCEL -> {
-                if (settings.tiltHangUp || practice) AppState.log("Tilt released early – call continues")
-                if (practice) practiceEvent(PracticeEvent.CANCELLED)
-                return
-            }
-            GestureDetector.Gesture.TILT_HANGUP -> {
-                if (!settings.tiltHangUp && !practice) return
-                countdownBeep(practice, last = true)
-                if (practice) {
-                    AppState.log("Practice: tilt held – would hang up ✓"); endPractice()
-                    practiceEvent(PracticeEvent.HUNG_UP); return
-                }
-                if (settings.testMode) { AppState.log("Tilt held – would hang up (test mode)"); return }
-                val r = CallNotificationListener.instance?.hangUp() ?: "Couldn't hang up (notification access off)"
-                AppState.log("Tilt held → $r"); updateNotification(r)
-                return
-            }
             GestureDetector.Gesture.LOOK_UP -> {
                 val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
                 if (!wearingNow) return
@@ -813,7 +762,7 @@ class GestureService : Service(), BudsLink.Listener {
                 beep(ToneGenerator.TONE_PROP_ACK, 150, AudioManager.STREAM_MUSIC)
                 endPractice()
                 practiceEvent(if (nod) PracticeEvent.ANSWERED else PracticeEvent.DECLINED)
-            } else AppState.log("Practice: $name ignored (head gestures are off during a call – tilt left & hold instead)")
+            }
             return
         }
         if (settings.testMode) {
@@ -1020,40 +969,6 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     // ---------------------------------------------------- sound & notification
-
-    /** The hang-up countdown: loud enough to hear over the other person talking (Settings). */
-    private fun countdownBeep(practice: Boolean, last: Boolean) {
-        val stream = if (practice) AudioManager.STREAM_MUSIC else AudioManager.STREAM_VOICE_CALL
-        when (settings.countdownLoudness) {
-            0 -> beep(if (last) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, if (last) 250 else 150, stream, 90)
-            else -> {
-                // practice too, so you can hear how loud it will be (music volume there)
-                if (settings.countdownLoudness == 2) boostVolume(stream)
-                // pips cut through speech better than a single soft beep
-                beep(if (last) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_CDMA_PIP, if (last) 600 else 400, stream, 100)
-            }
-        }
-    }
-
-    private var savedVolume = -1
-    private var boostedStream = AudioManager.STREAM_VOICE_CALL
-    private val restoreVolume = Runnable {
-        if (savedVolume >= 0) {
-            try { (getSystemService(AUDIO_SERVICE) as AudioManager).setStreamVolume(boostedStream, savedVolume, 0) } catch (_: Exception) {}
-            savedVolume = -1
-        }
-    }
-
-    /** Volume to full for a moment (in a call the other person gets louder too, briefly). */
-    private fun boostVolume(stream: Int) {
-        try {
-            val am = getSystemService(AUDIO_SERVICE) as AudioManager
-            if (savedVolume < 0 || boostedStream != stream) { restoreVolume.run(); boostedStream = stream; savedVolume = am.getStreamVolume(stream) }
-            am.setStreamVolume(stream, am.getStreamMaxVolume(stream), 0)
-            main.removeCallbacks(restoreVolume)
-            main.postDelayed(restoreVolume, 700)
-        } catch (e: Exception) { AppState.detail("Couldn't raise the volume: ${e.message}") }
-    }
 
     private fun beep(type: Int, ms: Int, stream: Int, volume: Int = 90) {
         try {

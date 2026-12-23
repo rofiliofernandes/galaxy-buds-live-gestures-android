@@ -27,24 +27,20 @@ import android.widget.TextView
 
 /**
  * A pretend phone call to practise the call gestures: it rings like a real call, and you can
- * nod / shake (or tap the buttons) to answer or decline, then tilt your head left and hold to
- * hang up. Nothing real is answered or hung up.
+ * nod / shake (or tap the buttons) to answer or decline. Nothing real is answered.
  */
 class PracticeCallActivity : Activity() {
 
     companion object {
-        const val EXTRA_START_IN_CALL = "in_call"
-        fun start(ctx: Context, inCall: Boolean) =
-            ctx.startActivity(Intent(ctx, PracticeCallActivity::class.java).putExtra(EXTRA_START_IN_CALL, inCall))
+        fun start(ctx: Context) = ctx.startActivity(Intent(ctx, PracticeCallActivity::class.java))
     }
 
-    private enum class Phase { RINGING, IN_CALL, DONE }
+    private enum class Phase { RINGING, DONE }
 
     private lateinit var ui: Ui
     private val main = Handler(Looper.getMainLooper())
     private var phase = Phase.RINGING
     private var ringtone: Ringtone? = null
-    private var callStart = 0L
     private var pulse: ValueAnimator? = null
 
     private lateinit var status: TextView
@@ -93,7 +89,7 @@ class PracticeCallActivity : Activity() {
         setContentView(root)
 
         GestureService.instance?.practiceListener = { e, n -> main.post { onEvent(e, n) } }
-        if (intent.getBooleanExtra(EXTRA_START_IN_CALL, false)) inCall() else ringing()
+        ringing()
     }
 
     override fun onDestroy() {
@@ -126,31 +122,10 @@ class PracticeCallActivity : Activity() {
 
     private fun answered(byGesture: Boolean) {
         stopRinging()
-        if (byGesture) AppState.log("Practice: answered by nodding")
-        inCall()
-    }
-
-    private fun inCall() {
-        phase = Phase.IN_CALL
-        stopRinging()
-        callStart = SystemClock.elapsedRealtime()
-        tickTimer()
-        setDots(0)
-        hint.text = if (gesturesWork) "Tilt your head to the left and hold.\nA beep every second – then the call ends."
-                    else "Buds not connected – tap End to finish."
-        GestureService.instance?.startPractice(CallState.IN_CALL)
-        bottom.removeAllViews()
-        bottom.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            addView(callButton("End", Ui.C.RED, rotate = 135f) { finishCall("Call ended", "You ended the call with the button.") })
-        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    }
-
-    private fun tickTimer() {
-        if (phase != Phase.IN_CALL) return
-        val s = (SystemClock.elapsedRealtime() - callStart) / 1000
-        status.text = "%02d:%02d".format(s / 60, s % 60)
-        main.postDelayed({ tickTimer() }, 500)
+        if (byGesture) {
+            AppState.log("Practice: answered by nodding")
+            finishCall("Answered ✓", "You nodded – a real call would have been answered.")
+        } else finishCall("Answered", "You answered with the button.")
     }
 
     private fun finishCall(title: String, message: String) {
@@ -182,15 +157,6 @@ class PracticeCallActivity : Activity() {
             GestureService.PracticeEvent.ANSWERED -> if (phase == Phase.RINGING) answered(byGesture = true)
             GestureService.PracticeEvent.DECLINED -> if (phase == Phase.RINGING)
                 finishCall("Declined ✓", "You shook your head – a real call would have been declined.")
-            GestureService.PracticeEvent.TICK -> if (phase == Phase.IN_CALL) {
-                setDots(n); hint.text = "Keep holding… $n"
-            }
-            GestureService.PracticeEvent.CANCELLED -> if (phase == Phase.IN_CALL) {
-                setDots(0); hint.text = "Straightened up – the call carries on.\nTilt left and hold to try again."
-            }
-            GestureService.PracticeEvent.HUNG_UP -> if (phase == Phase.IN_CALL) {
-                setDots(3); finishCall("Call ended ✓", "You held the tilt – a real call would have been hung up.")
-            }
         }
     }
 

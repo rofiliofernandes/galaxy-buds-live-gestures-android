@@ -106,9 +106,6 @@ class LogicTest {
     private val C = GestureDetector.Mode.IN_CALL
     private val NOD = GestureDetector.Gesture.NOD
     private val SHAKE = GestureDetector.Gesture.SHAKE
-    private val TICK = GestureDetector.Gesture.TILT_TICK
-    private val HANGUP = GestureDetector.Gesture.TILT_HANGUP
-    private val CANCEL = GestureDetector.Gesture.TILT_CANCEL
 
     @Test fun stillDoesNothing() { for (m in listOf(D, S, C)) assertEquals(emptyList<Any>(), run(10.0, m)) }
     @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
@@ -133,83 +130,13 @@ class LogicTest {
         assertEquals(emptyList<Any>(), run(10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
     }
 
-    @Test fun tiltLeftHeld3sHangsUpWithBeeps() = assertEquals(listOf(TICK, TICK, HANGUP),
-        run(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
-
-    @Test fun tiltHeld5sHangsUpAfterFiveBeeps() {
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.setHangUpSeconds(5)
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < 12.0) {
-            val t = i / 20.0; val q = pose(0.0, 0.0, hold(t, 3.0, 9.0, 0.5))
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-            i++
-        }
-        assertEquals(listOf(TICK, TICK, TICK, TICK, HANGUP), out)
-    }
-
     // 10 Dec: the buds reconnected mid-call; the restarted sensor's "straight" was ~0.45 off,
     // the app kept measuring from the old pose for over a minute, and a straight head with
     // ordinary small movements hung the call up.
-    @Test fun reconnectedSensorDoesNotHangUp() {
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < 90.0) {
-            val t = i / 20.0
-            i++
-            if (t > 5.0 && t < 15.0) continue                  // disconnected for 10 s
-            // the restarted sensor's "straight" settling 0.45 off over 2.5 s
-            val shift = if (t >= 15.0) 0.45 * minOf(1.0, (t - 15.0) / 2.5) else 0.0
-            val wobble = 0.07 * sin(2 * PI * 0.15 * t) + 0.03 * sin(2 * PI * 0.7 * t)
-            val q = pose(0.05 * sin(2 * PI * 0.2 * t), 0.03 * sin(2 * PI * 0.3 * t), shift + wobble)
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-        }
-        assertTrue("straight head after a reconnect: $out", HANGUP !in out && TICK !in out)
-    }
-
     // Practice and every call switch the sensor on; a tilt made in the first seconds must
     // count (the first fix for the reconnect ignored everything for 4 s).
-    @Test fun tiltRightAfterSensorStartsHangsUp() {
-        for (start in listOf(1.0, 2.0, 3.0, 5.0)) {
-            val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
-            val out = mutableListOf<GestureDetector.Gesture>()
-            var i = 0
-            while (i / 20.0 < 30.0) {
-                val t = i / 20.0
-                i++
-                if (t > 5.0 && t < 15.0) continue
-                val q = pose(0.0, 0.0, hold(t, 15.0 + start, 15.0 + start + 5.0, 0.55))
-                det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-            }
-            assertTrue("tilt ${start}s after the sensor started: $out", out == listOf(TICK, TICK, HANGUP))
-        }
-    }
-
     // A quick lean to the right during the countdown cancels it, even a small one that leaves
     // the head still tilted left, and straightening up afterwards doesn't start another.
-    @Test fun leaningRightCancelsTheCountdown() {
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.setHangUpSeconds(3)
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < 20.0) {
-            val t = i / 20.0; i++
-            // tilt left 0.5 at 3 s; at 4.6 s lean right to 0.25 in 0.2 s; at 6 s back upright
-            val tilt = when {
-                t < 3.0 -> 0.0
-                t < 3.3 -> 0.5 * (t - 3.0) / 0.3
-                t < 4.6 -> 0.5
-                t < 4.8 -> 0.5 - 0.25 * (t - 4.6) / 0.2
-                t < 6.0 -> 0.25
-                t < 6.5 -> 0.25 * (1 - (t - 6.0) / 0.5)
-                else -> 0.0
-            }
-            val q = pose(0.0, 0.0, tilt)
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-        }
-        assertTrue("lean right: $out", out == listOf(TICK, CANCEL))
-    }
-
     private fun runLookUp(dur: Double, nod: (Double) -> Double, turn: (Double) -> Double = { 0.0 }): List<GestureDetector.Gesture> {
         val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.lookUpEnabled = true
         val out = mutableListOf<GestureDetector.Gesture>()
@@ -250,73 +177,6 @@ class LogicTest {
     }
 
     // S23, 15 Dec: tilting to 0.43 and settling to 0.33 straight away cancelled the countdown.
-    @Test fun settlingIntoATiltDoesNotCancel() {
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.setHangUpSeconds(3)
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < 12.0) {
-            val t = i / 20.0; i++
-            val tilt = when {
-                t < 3.0 -> 0.0
-                t < 3.25 -> 0.45 * (t - 3.0) / 0.25        // quick tilt, overshooting
-                t < 3.6 -> 0.45 - 0.12 * (t - 3.25) / 0.35  // settles back to 0.33
-                t < 8.0 -> 0.33 + 0.02 * sin(2 * PI * 1.3 * t)
-                else -> 0.0
-            }
-            val q = pose(0.0, 0.0, tilt)
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-        }
-        assertTrue("overshoot then hold: $out", out == listOf(TICK, TICK, HANGUP))
-    }
-
-    @Test fun realTiltAfterReconnectStillHangsUp() {
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < 40.0) {
-            val t = i / 20.0
-            i++
-            if (t > 5.0 && t < 15.0) continue
-            val shift = if (t >= 15.0) 0.45 else 0.0
-            val q = pose(0.0, 0.0, shift + hold(t, 30.0, 35.0, 0.5))
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-        }
-        assertEquals(listOf(TICK, TICK, HANGUP), out)
-    }
-
-    @Test fun holdingLongerStillHangsUpOnlyOnce() = assertEquals(listOf(TICK, TICK, HANGUP),
-        run(14.0, C, tilt = { hold(it, 3.0, 11.0, 0.5) }))
-
-    @Test fun straighteningUpEarlyCancels() = assertEquals(listOf(TICK, TICK, CANCEL),
-        run(10.0, C, tilt = { hold(it, 3.0, 5.6, 0.5) }))
-
-    @Test fun rollingOntoLeftSideInBedDoesNothing() = assertEquals(emptyList<Any>(),
-        run(12.0, C, tilt = { hold(it, 3.0, 9.0, 1.57) }))   // ~90° roll, held
-
-    @Test fun rollingOverMidTiltCancels() = assertEquals(listOf(TICK, CANCEL),
-        run(12.0, C, tilt = { t -> if (t < 4.5) hold(t, 3.0, 9.0, 0.5) else ramp(t, 4.5, 0.4, 0.5, 1.57) }))
-
-    @Test fun rollingOntoLeftSideInBedDoesNotHangUp() = assertEquals(emptyList<Any>(),
-        run(12.0, C, tilt = { hold(it, 3.0, 11.0, 1.5) }))          // ~86°, held
-
-    @Test fun slowRollOntoSideDoesNotHangUp() {
-        // passes through the tilt range for ~1 s on the way over
-        val g = run(12.0, C, tilt = { t -> ramp(t, 3.0, 1.6, 0.0, 1.5) })
-        assertTrue("no hang-up while rolling over: $g", HANGUP !in g)
-    }
-
-    @Test fun tiltRightDoesNothing() = assertEquals(emptyList<Any>(),
-        run(10.0, C, tilt = { hold(it, 3.0, 7.0, -0.5) }))
-
-    @Test fun briefListeningTiltDoesNothing() = assertEquals(emptyList<Any>(),
-        run(10.0, C, tilt = { hold(it, 3.0, 3.7, 0.5) }))
-
-    @Test fun nodsAndShakesWhileTalkingDoNothing() = assertEquals(emptyList<Any>(),
-        run(10.0, C, nod = dip(2.0, 2, 0.35, 0.5), turn = osc(5.0, 2, 0.8, 0.6)))
-
-    @Test fun slowDriftIntoTiltDoesNothing() = assertEquals(emptyList<Any>(),
-        run(14.0, C, tilt = { t -> ramp(t, 2.0, 6.0, 0.0, 0.5) }))
-
     // The real screenshots, projected onto the head axes
     private fun angles(b: DoubleArray, q: DoubleArray): Triple<Double, Double, Double> {
         val det = GestureDetector()
@@ -375,26 +235,6 @@ class LogicTest {
         assertTrue("noticed the default axes don't fit", det.defaultsDontFit)
         assertEquals(listOf(SHAKE), runOther(GestureDetector(), 8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
         assertEquals(emptyList<Any>(), runOther(GestureDetector(), 10.0, D))
-    }
-
-    @Test fun calibrationLearnsAnyEarbud() {
-        val det = GestureDetector()
-        val b = worldPose(0.0, 0.0, 0.0)
-        fun rec(turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }) =
-            (0 until 100).map { val t = it / 20.0; det.rotationBetween(b, worldPose(turn(t), nod(t), tilt(t))) }
-        val axes = GestureDetector.calibrate(
-            turns = rec(turn = osc(0.5, 2, 0.7, 1.5)),
-            nods = rec(nod = dip(0.5, 2, 0.4, 1.5)),
-            tilt = rec(tilt = { hold(it, 0.5, 4.5, 0.45) }))
-        assertNotNull(axes)
-        val cal = GestureDetector().apply { setHeadAxes(axes) }
-        assertEquals(listOf(NOD), runOther(cal, 8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
-        val cal2 = GestureDetector().apply { setHeadAxes(axes) }
-        assertEquals(listOf(TICK, TICK, HANGUP), runOther(cal2, 10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
-        val cal3 = GestureDetector().apply { setHeadAxes(axes) }
-        assertEquals(emptyList<Any>(), runOther(cal3, 10.0, C, tilt = { hold(it, 3.0, 7.0, -0.5) }))
-        val cal4 = GestureDetector().apply { setHeadAxes(axes) }
-        assertEquals(emptyList<Any>(), runOther(cal4, 10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
     }
 
     @Test fun calibrationRejectsNoMovement() =
@@ -565,6 +405,22 @@ class LogicTest {
         assertTrue("the turn and nods are seen: $g", SHAKE in g && NOD in g)
     }
 
+    @Test fun calibrationLearnsAnyEarbud() {
+        val det = GestureDetector()
+        val b = worldPose(0.0, 0.0, 0.0)
+        fun rec(turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 }) =
+            (0 until 100).map { val t = it / 20.0; det.rotationBetween(b, worldPose(turn(t), nod(t), tilt(t))) }
+        val axes = GestureDetector.calibrate(
+            turns = rec(turn = osc(0.5, 2, 0.7, 1.5)),
+            nods = rec(nod = dip(0.5, 2, 0.4, 1.5)),
+            tilt = rec(tilt = { hold(it, 0.5, 4.5, 0.45) }))
+        assertNotNull(axes)
+        val cal = GestureDetector().apply { setHeadAxes(axes) }
+        assertEquals(listOf(NOD), runOther(cal, 8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
+        val cal4 = GestureDetector().apply { setHeadAxes(axes) }
+        assertEquals(emptyList<Any>(), runOther(cal4, 10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
+    }
+
     @Test fun driftingSensorIsCaughtAndIgnored() {
         for (name in listOf("recording_drift1.csv", "recording_drift2.csv")) {
             for (m in listOf(S, D, C)) {
@@ -604,8 +460,6 @@ class LogicTest {
     @Test fun jitteryShakeAfterSlowTilt() =
         assertEquals(listOf(SHAKE), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 6.0, 0.0, 0.3) }, turn = osc(8.0, 1, 0.6, 0.7)))
 
-    @Test fun jitteryTiltHangUp() = assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }))
-
     @Test fun nodAfterSlowlyLookingDown() =
         assertEquals(listOf(NOD), runJittery(12.0, S, nod = { t -> ramp(t, 1.0, 5.0, 0.0, 0.3) + dip(8.0, 1, 0.35, 0.5)(t) }))
 
@@ -613,131 +467,8 @@ class LogicTest {
         // head leaning a little to one side (resting on a hand), then a nod
         assertEquals(listOf(NOD), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 2.0, 0.0, 0.35) }, nod = dip(8.0, 1, 0.35, 0.5)))
 
-    @Test fun modestTiltHeldStillHangsUp() =
-        // a modest tilt (~18°) held perfectly still for 4 s – as in a real call
-        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, tilt = { hold(it, 3.0, 7.5, 0.31) }))
-
-    @Test fun tiltHeldWhileHeadSagsStillHangsUp() =
-        // as in the user's call: tilt to ~25°, then the head slowly sags back to ~15° over 3 s
-        assertEquals(listOf(TICK, TICK, HANGUP),
-            runJittery(10.0, C, tilt = { t -> if (t < 3.0) 0.0 else if (t < 3.3) 0.44 else maxOf(0.16, 0.44 - (t - 3.3) * 0.09) }))
-
-    @Test fun slowTiltIntoPositionStillCounts() =
-        // tilting slowly (over ~1.5 s) instead of a quick move
-        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(12.0, C, tilt = { t -> if (t < 8.0) ramp(t, 3.0, 1.5, 0.0, 0.4) else 0.0 }))
-
-    @Test fun answerByNodThenTiltRightAwayHangsUp() {
-        // nod to answer at 3 s; the call starts 0.4 s later; tilt straight away
-        val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 50.0 < 12.0) {
-            val t = i / 50.0
-            val mode = if (t < 3.9) S else C
-            val q = pose(0.0, dip(3.0, 1, 0.35, 0.5)(t), hold(t, 3.9, 8.5, 0.45))
-            det.feed(t, q[1], q[2], q[3], q[0], mode)?.let { out += it }
-            i++
-        }
-        assertEquals(listOf(NOD, TICK, TICK, HANGUP), out)
-    }
-
-    @Test fun twoSecondHoldHangsUpAfterOneBeep() {
-        val det = GestureDetector().apply { setHangUpSeconds(2) }
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 50.0 < 10.0) {
-            val t = i / 50.0; val q = pose(0.0, 0.0, hold(t, 3.0, 7.0, 0.45))
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }; i++
-        }
-        assertEquals(listOf(TICK, HANGUP), out)
-    }
-
-    @Test fun smallTiltAsInRealCallHangsUp() =
-        // the user's 21:48 call: tilts of ~15° (0.25–0.29) never reached the old 0.30 threshold
-        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, tilt = { hold(it, 3.0, 7.0, 0.27) }))
-
-    @Test fun headResting7DegreesDoesNotHangUp() =
-        assertEquals(emptyList<Any>(), runJittery(12.0, C, tilt = { hold(it, 2.0, 11.0, 0.12) }))
-
-    @Test fun straighteningUpAfterLeaningRightDoesNotHangUp() =
-        // lean right ~14° for 20 s (the app gets used to it), then come back to upright: relative
-        // to the lean that looks like a left tilt, but the head is only upright again
-        assertEquals(emptyList<Any>(), runJittery(75.0, C, tilt = { t -> if (t < 66.0) stepLean(t) else ramp(t, 66.0, 0.4, stepLean(66.0), 0.0) }))
-
     // leaning right a little more every 15 s: 4°, 8°, 12°, 16°
     private fun stepLean(t: Double) = (0 until 4).sumOf { k -> ramp(t, 2.0 + 15.0 * k, 0.5, 0.0, -0.07) }
-
-    @Test fun leaningRightThenRealLeftTiltHangsUp() =
-        // after the same lean, a real tilt to the left of upright still works
-        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(76.0, C, tilt = { t -> if (t < 66.0) stepLean(t) else ramp(t, 66.0, 0.6, stepLean(66.0), 0.25) }))
-
-    @Test fun withoutCalibrationStraighteningUpStillDoesNotHangUp() =
-        assertEquals(emptyList<Any>(), runJittery(75.0, C, upright = false, tilt = { t -> if (t < 66.0) stepLean(t) else ramp(t, 66.0, 0.4, stepLean(66.0), 0.0) }))
-
-    @Test fun withoutCalibrationTiltStillHangsUp() =
-        assertEquals(listOf(TICK, TICK, HANGUP), runJittery(10.0, C, upright = false, tilt = { hold(it, 3.0, 7.0, 0.27) }))
-
-    @Test fun touchingABudCancelsTheTilt() {
-        // a tilt starts, then the bud is touched (pushed in the ear): no hang-up
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 50.0 < 10.0) {
-            val t = i / 50.0
-            if (i == 50 * 4 + 25) det.touched()   // after the first beep
-            val q = pose(0.0, 0.0, hold(t, 3.0, 8.0, 0.3))
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-            i++
-        }
-        assertEquals(listOf(TICK, CANCEL), out)
-    }
-
-    @Test fun budPushedToATiltedPositionDoesNotHangUp() {
-        // touching the bud turns it 0.3 rad in the ear and it stays there
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 50.0 < 12.0) {
-            val t = i / 50.0
-            if (i == 50 * 3) det.touched()
-            val q = pose(0.0, 0.0, ramp(t, 3.0, 0.3, 0.0, 0.3))
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-            i++
-        }
-        assertEquals(emptyList<Any>(), out)
-    }
-
-    @Test fun wrongRestingPoseAfterSpinDoesNotHangUp() {
-        // the sensor spins, then settles 1.6 rad away from where it stopped (as in the log)
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base))
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 50.0 < 30.0) {
-            val t = i / 50.0
-            val q = when {
-                t < 2.0 -> pose(0.0, 0.0, 0.0)
-                t < 12.0 -> pose(2.0 * (t - 2.0), 0.0, 0.0)           // spinning round the vertical
-                t < 12.5 -> pose(20.0, 0.0, 1.6 * (t - 12.0) / 0.5)  // jumps back afterwards
-                else -> pose(20.0, 0.0, 1.6)
-            }
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-            i++
-        }
-        assertEquals(emptyList<Any>(), out)
-    }
-
-    @Test fun uprightFromAnotherSessionUpsideDownStillHangsUp() {
-        // seen with one pair: the saved upright was ~180° off in the next session ("from upright 3.14")
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base).map { -it }.toDoubleArray())
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 50.0 < 10.0) {
-            val t = i / 50.0
-            val q = pose(0.0, 0.0, hold(t, 3.0, 7.0, 0.27))
-            det.feed(t, q[1], q[2], q[3], q[0], C)?.let { out += it }
-            i++
-        }
-        assertEquals(listOf(TICK, TICK, HANGUP), out)
-    }
 
     @Test fun nodRightAfterAShakeCounts() =
         // paused by mistake, then nod straight away to play again (used to need ~2 s)

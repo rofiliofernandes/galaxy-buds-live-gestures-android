@@ -18,32 +18,26 @@ import kotlin.math.sqrt
  * Modes:
  *  SINGLE  (call ringing): one quick nod (down & back) or one quick shake (swing each way)
  *  DOUBLE  (music):        two nods / two shakes
- *  IN_CALL (during call):  only "tilt head left and hold": TILT_TICK at 1 s and 2 s,
- *                          TILT_HANGUP at 3 s, TILT_CANCEL if you straighten up early
+ *  IN_CALL (during call):  nothing (the "tilt left and hold to hang up" gesture was removed, 23 Dec)
  */
 class GestureDetector(
     val nodThreshold: Double = 0.18,     // ~10°
     val shakeThreshold: Double = 0.35,   // ~20°
-    private val tiltThreshold: Double = 0.20,   // ~11° – real calls showed people tilt less than when practising
-    private var hangUpSeconds: Int = 3,         // hold the tilt this long to hang up
-    private val maxTilt: Double = 0.96,         // ~55°: beyond this it's rolling over (e.g. in bed), not a head tilt
+    private val tiltThreshold: Double = 0.20,   // ~11°: below this a tilt doesn't block nods
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
-    enum class Gesture { NOD, SHAKE, TILT_TICK, TILT_HANGUP, TILT_CANCEL, LOOK_UP }
+    enum class Gesture { NOD, SHAKE, LOOK_UP }
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
         const val SPEED_SPAN = 0.15      // seconds
-        const val START_WINDOW = 1.3     // s: a tilt counts if it got there from upright within this time
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
         const val LOOK_UP_ANGLE = 0.35      // chin up this far (rad, ~20°)…
         const val LOOK_UP_START = 0.8       // …got there within this long of being level…
         const val LOOK_UP_HOLD = 1.0        // …and held for this long
-        const val RIGHT_LEAN = 1.0          // a quick lean right of this × the tilt threshold cancels a countdown
-        const val LEAN_IGNORE = 0.8         // …but not in the first 0.8 s, while the head settles into the tilt
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
@@ -260,7 +254,6 @@ class GestureDetector(
 
     private var settleUntil = 0.0
     @Volatile private var touchPending = false
-    private var cancelPending = false
 
     /** The buds reported a touch: the bud may have moved in the ear. */
     fun touched() { touchPending = true }
@@ -270,22 +263,12 @@ class GestureDetector(
     private var holdingTiltNow = false
     private var partTiltSince = Double.NaN
     private var freshUntil = 0.0
-    private var rightCancelUntil = 0.0
-    /** Tilt over the last half second of a countdown, to see a quick lean back to the right. */
-    private val recentTilt = ArrayDeque<Pair<Double, Double>>()
     private var lastDt = 0.0
 
     /** "Up" in the earbud's frame while the head was upright (recorded during calibration). */
     fun setUpright(up: DoubleArray?) { uprightUp = up }
 
     private var tiltNow = 0.0     // tilt relative to the quick resting pose (like nod / turn)
-
-    private var tiltSince = Double.NaN
-    private var lastUntilted = Double.NEGATIVE_INFINITY
-    private var ticks = 0
-
-    /** Whole seconds the hang-up tilt has been held (0 when not tilting). */
-    val tiltSeconds get() = ticks
 
     val nodDeviation get() = nod.dev
     val shakeDeviation get() = shake.dev
@@ -294,12 +277,6 @@ class GestureDetector(
 
     fun setThresholds(nodT: Double, shakeT: Double) { nod.t = nodT; shake.t = shakeT }
 
-    /** How many seconds the tilt must be held to hang up (1–3). */
-    /** Same minimum tilt speed whatever the threshold: a smaller tilt must get there sooner,
-     *  so slowly sagging into a lean still doesn't count. */
-    private val startWindow = START_WINDOW * tiltThreshold / 0.30
-
-    fun setHangUpSeconds(s: Int) { hangUpSeconds = s.coerceIn(1, 5) }
 
     /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
     // ------------------------------------------------------------ sensor drift
@@ -360,7 +337,6 @@ class GestureDetector(
             rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
-            tiltSince = Double.NaN; ticks = 0; lastUntilted = Double.NEGATIVE_INFINITY
             settleUntil = t + 3.0   // the sensor jumps about for a moment after a spin
             return null
         }
@@ -375,18 +351,16 @@ class GestureDetector(
         if (dt > 1.0) {
             fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
             rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
-            tiltSince = Double.NaN; ticks = 0; lastUntilted = t; tiltAngle = 0.0; partTiltSince = Double.NaN
+            tiltAngle = 0.0; partTiltSince = Double.NaN
             nod.reset(); shake.reset()
             freshUntil = t + 4.0
             return null
         }
 
         // Touching a bud (or the sensor just after a spin) moves the bud itself, which looks
-        // like a head tilt – a call was hung up 2 s after adjusting a bud. Cancel any tilt in
-        // progress and take the new position as the resting pose once it has settled.
+        // like a head tilt. Take the new position as the resting pose once it has settled.
         if (touchPending) {
             touchPending = false
-            if (ticks > 0) cancelPending = true
             settleUntil = maxOf(settleUntil, t + 1.0)
         }
         if (t < settleUntil) {
@@ -395,8 +369,6 @@ class GestureDetector(
             rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
-            tiltSince = Double.NaN; ticks = 0; lastUntilted = t
-            if (cancelPending) { cancelPending = false; return Gesture.TILT_CANCEL }
             return null
         }
 
@@ -411,20 +383,18 @@ class GestureDetector(
         speed = if (t - t0 > 0.05) angle(rel(q0, q)) / (t - t0) else speed
         prevQ = q
 
-        // While the head is held tilted (e.g. to hang up), the upright pose the tilt is measured
-        // from must stay put – otherwise it creeps towards the tilt, so the tilt builds up
-        // slowly and then fades while you hold it, and gets cancelled (seen in a real call).
-        // …but only while that's plausibly a tilt being made: an offset that just sits there
-        // for seconds is the resting pose being wrong, and it must catch up (10 Dec: stuck at
-        // 0.45 for over a minute after a reconnect).
+        // While the head is being tilted, the upright pose the tilt is measured from must stay
+        // put – otherwise it creeps towards the tilt. But only briefly: an offset that just sits
+        // there for seconds is the resting pose being wrong, and it must catch up (10 Dec: stuck
+        // at 0.45 for over a minute after a reconnect).
         if (abs(tiltAngle) > tiltThreshold * 0.4) { if (partTiltSince.isNaN()) partTiltSince = t } else partTiltSince = Double.NaN
-        val holdingTilt = !tiltSince.isNaN() || (!partTiltSince.isNaN() && t - partTiltSince < 4.0)
+        val holdingTilt = !partTiltSince.isNaN() && t - partTiltSince < 4.0
         holdingTiltNow = holdingTilt; lastDt = dt
         // a steady turn (walking) isn't "moving" here: the pose catches up with it as when still
         if (speed - sqrt(dot(steady, steady)) < 0.35) {
             fastBase = toward(fastBase!!, q, min(1.0, dt / 0.8))
             // just after the sensor restarted, a slow change is the sensor settling, not you
-            val settling = t < freshUntil && tiltSince.isNaN() && speed < 0.25
+            val settling = t < freshUntil && speed < 0.25
             slowBase = toward(slowBase!!, q, min(1.0, dt / (if (settling) 0.3 else if (holdingTilt) 60.0 else 8.0)))
         } else {
             // Keep following slowly even while moving, so a slow drift or a change of posture
@@ -444,11 +414,6 @@ class GestureDetector(
         shake.update(t, dot(r, upAxis), window)
         if (mode != Mode.IN_CALL) { nodWatch.watch(t); shakeWatch.watch(t) }
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
-        if (abs(tiltAngle) > maxTilt && tiltSince.isNaN() && mode == Mode.IN_CALL) {
-            // Not a head tilt: the resting pose is wrong (seen after the sensor spun – it read
-            // a 90° tilt that took a minute to fade). Start again from here.
-            slowBase = q; tiltAngle = 0.0
-        }
         tiltNow = dot(r, tiltAxis)
         absTilt = absoluteTilt(q)
 
@@ -456,14 +421,12 @@ class GestureDetector(
         if (spinStarting) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
         if (t < driftBlockedUntil && steadyRate < STEADY_MIN) { why("the head was turning one way (spin check)"); return null }
         // The pause after a nod or shake stops its own bounce-back counting as another one.
-        // It doesn't apply to tilting in a call, so you can tilt to hang up straight after
-        // nodding to answer.
-        if (t < blockedUntil && mode != Mode.IN_CALL) { why("just after another gesture"); return null }
+        if (t < blockedUntil) { why("just after another gesture"); return null }
 
         if (lookUpEnabled && mode != Mode.IN_CALL) lookUp(t, q)?.let { return it }
 
         return when (mode) {
-            Mode.IN_CALL -> inCall(t)
+            Mode.IN_CALL -> null
             Mode.SINGLE, Mode.DOUBLE -> {
                 val single = mode == Mode.SINGLE
                 // A tilt must never count as a nod: skip while the head is *being* tilted (more
@@ -489,65 +452,6 @@ class GestureDetector(
             }
         }
     }
-
-    private fun inCall(t: Double): Gesture? {
-        if (tiltAngle < tiltThreshold * 0.4) lastUntilted = t
-
-        // Rolling onto your side turns the head ~90° – far more than a tilt toward the shoulder.
-        if (tiltAngle > maxTilt || (!absTilt.isNaN() && abs(absTilt) > maxTilt)) {
-            val hadTicks = ticks > 0
-            tiltSince = Double.NaN; ticks = 0
-            lastUntilted = Double.NEGATIVE_INFINITY   // must come back to upright before it can start again
-            return if (hadTicks) Gesture.TILT_CANCEL else null
-        }
-
-        if (tiltSince.isNaN()) {
-            // Start only on a deliberate move INTO a left tilt (not a slow drift or a posture
-            // you've been in for a while) – and not while coming back from leaning right to cancel.
-            if (t >= rightCancelUntil && tiltAngle > tiltThreshold && t - lastUntilted <= startWindow && leftOfUpright(0.5)) { tiltSince = t; ticks = 0; recentTilt.clear() }
-            return null
-        }
-
-        // A quick lean to the right cancels straight away – what you'd do anyway to catch your
-        // balance. It's measured against the tilt half a second ago, so it works even when the
-        // resting "straight" is off, and a slow sag while holding doesn't count. Then the head
-        // coming back upright can't start another countdown.
-        recentTilt.addLast(t to tiltAngle)
-        while (recentTilt.isNotEmpty() && t - recentTilt.first().first > 0.5) recentTilt.removeFirst()
-        val recentPeak = recentTilt.maxOf { it.second }
-        // not in the first moments of the tilt: heads overshoot and settle back a little
-        // (S23, 15 Dec: 0.43 → 0.33 straight after tilting cancelled a held tilt)
-        if (t - tiltSince > LEAN_IGNORE && recentPeak - tiltAngle > tiltThreshold * RIGHT_LEAN) {
-            val hadTicks = ticks > 0
-            tiltSince = Double.NaN; ticks = 0
-            rightCancelUntil = t + 1.5
-            recentTilt.clear()
-            lastUntilted = Double.NEGATIVE_INFINITY
-            return if (hadTicks) Gesture.TILT_CANCEL else null
-        }
-
-        // Straightened up (generous tolerance: a head held tilted for a few seconds sags a bit)
-        if (tiltAngle < tiltThreshold * 0.5 || !leftOfUpright(0.3)) {
-            val hadTicks = ticks > 0
-            tiltSince = Double.NaN; ticks = 0
-            return if (hadTicks) Gesture.TILT_CANCEL else null
-        }
-
-        val held = ((t - tiltSince) + 1e-6).toInt()
-        if (held > ticks) {
-            ticks = held
-            if (ticks >= hangUpSeconds) {
-                tiltSince = Double.NaN; ticks = 0
-                lastUntilted = Double.NEGATIVE_INFINITY   // must straighten up before it can start again
-                return fire(t, Gesture.TILT_HANGUP)
-            }
-            return Gesture.TILT_TICK
-        }
-        return null
-    }
-
-    /** The head is really tilted left of upright (not just less tilted to the right). */
-    private fun leftOfUpright(fraction: Double) = absTilt.isNaN() || absTilt > tiltThreshold * fraction
 
     private fun fire(t: Double, g: Gesture): Gesture {
         nod.reset(); shake.reset()
