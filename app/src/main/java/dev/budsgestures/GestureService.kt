@@ -837,6 +837,7 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.log("$name – already answering, waiting for the call to connect"); return
         }
         val hadPlayers = listener.hasPlayers()
+        val wasPlaying = listener.isPlaying()
         val result: String? = when (state) {
             CallState.RINGING -> if (!settings.callGestures) null else if (nod) {
                 lastAnswerMs = SystemClock.elapsedRealtime(); listener.answer()
@@ -862,6 +863,7 @@ class GestureService : Service(), BudsLink.Listener {
                 // always means it worked. (16 Dec: YouTube stayed paused, and every false nod
                 // while moving about sent Play again and beeped, every few seconds.)
                 // Look every 50 ms and beep the moment it changes: waiting a fixed 1.2 s felt slow (24 Dec).
+                if (wasPlaying == nod) { AppState.detail("Nothing was playing – no beep"); return }   // shake with the music already paused
                 val started = SystemClock.elapsedRealtime()
                 fun check() {
                     if (listener.isPlaying() == nod) beep(tone, 120, AudioManager.STREAM_MUSIC)
@@ -872,8 +874,8 @@ class GestureService : Service(), BudsLink.Listener {
                 check()
                 return
             }
-            // Calls: a short confirmation tone in the buds, so you know it worked
-            beep(tone, 120, AudioManager.STREAM_MUSIC)
+            // Calls: a short confirmation tone in the buds, only if it worked
+            if (!it.startsWith("Couldn't")) beep(tone, 120, AudioManager.STREAM_MUSIC)
         }
     }
 
