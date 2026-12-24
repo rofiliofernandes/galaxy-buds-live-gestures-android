@@ -765,6 +765,9 @@ class GestureService : Service(), BudsLink.Listener {
         } catch (e: Exception) { "couldn't start Gemini: ${e.message}" }
     }
 
+    /** Gemini has opened: only now the beep, so a beep always means it worked. */
+    fun assistantOpened() = main.post { beep(ToneGenerator.TONE_PROP_ACK, 120, AudioManager.STREAM_MUSIC) }
+
     /** Quick tilt with music playing: right = next song, left = previous. The song changing is
      *  the confirmation, so no beep. */
     private fun skipSong(next: Boolean) {
@@ -794,8 +797,7 @@ class GestureService : Service(), BudsLink.Listener {
                 val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
                 if (!wearingNow) return
                 if (settings.testMode) { AppState.log("Looked up – would start Gemini (test mode)"); return }
-                beep(ToneGenerator.TONE_PROP_ACK, 120, AudioManager.STREAM_MUSIC)
-                AppState.log("Looked up → ${startAssistant()}")
+                AppState.log("Looked up → ${startAssistant()}")   // beeps once it has really opened
                 return
             }
             else -> {}

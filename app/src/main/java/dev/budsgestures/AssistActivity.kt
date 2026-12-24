@@ -21,7 +21,18 @@ class AssistActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         overridePendingTransition(0, 0)
+        // With the phone locked or the screen off this screen never came to the front, so nothing
+        // happened – and Gemini popped up when the phone was unlocked later (23 Dec: 29 s later).
+        // Show over the lock screen, and give up rather than wait.
+        setShowWhenLocked(true); setTurnScreenOn(true)
+        main.postDelayed(giveUp, GIVE_UP_MS)
     }
+
+    private val giveUp = Runnable {
+        if (!asked) { asked = true; AppState.log("Look up → couldn't open Gemini – the phone was locked or busy"); finish() }
+    }
+
+    override fun onDestroy() { main.removeCallbacks(giveUp); super.onDestroy() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -29,11 +40,13 @@ class AssistActivity : Activity() {
         asked = true
         val how = when {
             runCatching { showAssist(null) }.getOrDefault(false) -> "opened the phone's assistant"
+            getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked ->
+                "couldn't open Gemini over the lock screen – unlock the phone first"
             openGeminiApp() -> "opened the Gemini app (the phone's assistant didn't answer)"
             else -> "couldn't open Gemini – is it installed and set as the digital assistant?"
         }
         AppState.log("Look up → $how")
-        if (!how.startsWith("couldn't")) pressMicSoon()
+        if (!how.startsWith("couldn't")) { GestureService.instance?.assistantOpened(); pressMicSoon() }
         finish()
         overridePendingTransition(0, 0)
     }
@@ -45,6 +58,7 @@ class AssistActivity : Activity() {
 
     companion object {
         const val GEMINI = "com.google.android.apps.bard"
+        private const val GIVE_UP_MS = 3000L
         private val main = Handler(Looper.getMainLooper())
 
         /** Gemini opens ready for typing – press its mic so you can just talk (23 Dec). Tries for
