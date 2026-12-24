@@ -40,6 +40,8 @@ class GestureDetector(
         const val LOOK_UP_ANGLE = 0.35      // chin up this far (rad, ~20°)…
         const val LOOK_UP_START = 0.8       // …got there within this long of being level…
         const val LOOK_UP_HOLD = 1.0        // …and held for this long
+        const val BIG_TURN = 0.4            // turning the head this far (rad, ~23°) is looking round…
+        const val AFTER_TURN = 2.0          // …and nods and look-ups don't count for this long after
         const val QUICK_TILT = 0.25         // quick tilt to skip songs: ear toward a shoulder this far (rad, ~14°)…
         const val QUICK_TILT_START = 0.6    // …getting there within this long of being level…
         const val QUICK_TILT_BACK = 1.2     // …and back to level within this long (holding it isn't a quick tilt)
@@ -235,6 +237,17 @@ class GestureDetector(
         return doubleArrayOf(kotlin.math.cos(a / 2), v[0] * s, v[1] * s, v[2] * s)
     }
 
+    // ------------------------------------------------------------ looking around isn't a gesture
+    //
+    // Looking round while walking or driving dips and lifts the head too. In the 23 Dec log every
+    // stray nod (10 of 10, each able to start paused music) and every stray look-up (8 of 8) came
+    // within about 2 s of a big turn of the head. A nod or look-up on purpose starts facing forward.
+
+    /** Set by the service when no call is ringing: answering a call must never be held back. */
+    @Volatile var ignoreAfterTurn = false
+    private var lastBigTurn = Double.NEGATIVE_INFINITY
+    private fun justTurned(t: Double) = ignoreAfterTurn && t - lastBigTurn < AFTER_TURN
+
     // ------------------------------------------------------------ look up and hold
     //
     // Chin up past LOOK_UP_ANGLE, moved there on purpose (from level within LOOK_UP_START s)
@@ -256,6 +269,7 @@ class GestureDetector(
         if (lookUpSince.isNaN()) { if (t - lastLevel <= LOOK_UP_START) lookUpSince = t; return null }
         if (t - lookUpSince < LOOK_UP_HOLD) return null
         lookUpSince = Double.NaN; lastLevel = Double.NEGATIVE_INFINITY   // look down again before the next one
+        if (justTurned(t)) { nearMiss = "Look up not counted: right after turning your head"; return null }
         return fire(t, Gesture.LOOK_UP)
     }
 
@@ -421,6 +435,8 @@ class GestureDetector(
         val r = rotVec(rel(fastBase!!, q))
         nod.update(t, dot(r, nodAxis), window)
         shake.update(t, dot(r, upAxis), window)
+        // (a shake that counted doesn't: nodding straight after pausing by mistake must work)
+        if (abs(shake.dev) > BIG_TURN && !(lastGesture == Gesture.SHAKE && t < sameUntil)) lastBigTurn = t
         if (mode != Mode.IN_CALL) { nodWatch.watch(t); shakeWatch.watch(t) }
         tiltAngle = dot(rotVec(rel(slowBase!!, q)), tiltAxis)
         tiltNow = dot(r, tiltAxis)
@@ -455,7 +471,8 @@ class GestureDetector(
                 if (shakeReady && shake.strength() < nod.strength()) shakeWatch.why("more nodding than turning")
                 when {
                     // while turning steadily the leftover turn isn't a shake: a nod only gives way to a real one
-                    nodReady && (nod.strength() >= shake.strength() || (steadyFor > 2.0 && !shakeReady)) -> fire(t, Gesture.NOD)
+                    nodReady && (nod.strength() >= shake.strength() || (steadyFor > 2.0 && !shakeReady)) ->
+                        if (justTurned(t)) { nodWatch.why("right after turning your head"); nod.reset(); null } else fire(t, Gesture.NOD)
                     shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
                     else -> null
                 }

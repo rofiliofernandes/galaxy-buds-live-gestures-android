@@ -532,6 +532,7 @@ class GestureService : Service(), BudsLink.Listener {
         }
         detector.lookUpEnabled = settings.lookUpAssistant && settings.gesturesOn &&
             AppState.gestureCallState() == CallState.IDLE && !AppState.practising
+        detector.ignoreAfterTurn = AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         detector.quickTiltEnabled = settings.tiltSkip && settings.mediaGestures && settings.gesturesOn &&
             AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)

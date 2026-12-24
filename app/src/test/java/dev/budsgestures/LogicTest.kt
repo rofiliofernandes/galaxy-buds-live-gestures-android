@@ -79,10 +79,10 @@ class LogicTest {
 
     private fun run(dur: Double, mode: GestureDetector.Mode,
                     turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 },
-                    quickTilt: Boolean = false
+                    quickTilt: Boolean = false, setup: GestureDetector.() -> Unit = {}
     ): List<GestureDetector.Gesture> {
         val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
-        det.setUpright(GestureDetector.upOf(base)); det.quickTiltEnabled = quickTilt
+        det.setUpright(GestureDetector.upOf(base)); det.quickTiltEnabled = quickTilt; det.setup()
         var i = 0
         while (i / 20.0 < dur) {
             val t = i / 20.0
@@ -459,6 +459,29 @@ class LogicTest {
     @Test fun noGesturesInACall() = assertEquals(emptyList<Any>(),
         run(12.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }, nod = dip(8.0, 2, 0.35, 0.5), quickTilt = true))
 
+    // ------------------------------------------------------------ looking around (23 Dec: false plays and Gemini)
+
+    private fun around(dur: Double, mode: GestureDetector.Mode, on: Boolean = true, lookUp: Boolean = false,
+                       turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }): List<GestureDetector.Gesture> {
+        return run(dur, mode, turn = turn, nod = nod) { ignoreAfterTurn = on; lookUpEnabled = lookUp }
+    }
+    private val glance = { t: Double -> hold(t, 3.0, 4.0, 0.6) }   // look to one side and back
+
+    @Test fun nodRightAfterTurningIsIgnored() {
+        assertEquals(listOf(NOD), around(9.0, S, on = false, turn = glance, nod = dip(4.8, 1, 0.35, 0.5)))   // would have played
+        assertEquals(emptyList<Any>(), around(9.0, S, turn = glance, nod = dip(4.8, 1, 0.35, 0.5)))
+    }
+    @Test fun nodAWhileAfterTurningCounts() = assertEquals(listOf(NOD), around(12.0, S, turn = glance, nod = dip(8.0, 1, 0.35, 0.5)))
+    @Test fun nodFacingForwardCounts() = assertEquals(listOf(NOD), around(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
+    @Test fun nodRightAfterAShakeStillCounts() = assertEquals(listOf(SHAKE, NOD),
+        around(9.0, S, turn = osc(3.0, 1, 0.8, 0.6), nod = dip(4.6, 1, 0.35, 0.5)))
+    @Test fun lookUpRightAfterTurningIsIgnored() {
+        val up = { t: Double -> hold(t, 4.6, 7.5, -0.6) }
+        assertTrue(GestureDetector.Gesture.LOOK_UP in around(10.0, D, on = false, lookUp = true, turn = { hold(it, 3.6, 5.2, 0.9) }, nod = up))
+        assertTrue(GestureDetector.Gesture.LOOK_UP !in around(10.0, D, lookUp = true, turn = { hold(it, 3.6, 5.2, 0.9) }, nod = up))
+        assertTrue(GestureDetector.Gesture.LOOK_UP in around(10.0, D, lookUp = true, nod = up))
+    }
+
     // ------------------------------------------------------------ jittery samples (as the real buds send)
 
     /** Like [run], but every other sample is ~1° off (the buds alternate between two readings). */
@@ -529,7 +552,7 @@ class LogicTest {
             val g0 = 8.0 + k * 0.13
             val out = run(14.0, S,
                 turn = { t -> walkTurn(t) + gesture(t - g0).first },
-                nod = { t -> walkNod(t) + gesture(t - g0).second })
+                nod = { t -> walkNod(t) + gesture(t - g0).second }) { ignoreAfterTurn = true }
             val want = if (gesture(0.25).second != 0.0) NOD else SHAKE
             out.contains(want)
         }
