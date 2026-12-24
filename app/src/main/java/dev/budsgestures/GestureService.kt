@@ -690,8 +690,17 @@ class GestureService : Service(), BudsLink.Listener {
 
     /** Double tap during a call ends it – for WhatsApp too (the buds' own double tap only reaches
      *  phone calls). The buds report taps on their settings channel, which this app reads. */
+    /** The buds still report touches while "Lock touch" is on – they must not do anything
+     *  (a call was hung up with the touch controls locked). */
+    private fun touchLocked(what: String): Boolean {
+        if (AppState.touchLocked != true) return false
+        AppState.detail("$what ignored – touch controls are locked")
+        return true
+    }
+
     private fun handleTap(side: String, count: Int) {
         val what = when (count) { 1 -> "Tap"; 2 -> "Double tap"; else -> "Triple tap" }
+        if (touchLocked("$what ($side)")) return
         AppState.detail("$what ($side)")
         val state = AppState.callState
         if (count == 1 && state == CallState.IDLE) tapForShortVideo()
@@ -860,6 +869,7 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.log("Touch & hold ignored (earbud was being adjusted)")
             return
         }
+        if (touchLocked("Touch & hold ($sideName)")) return
         AppState.detail("Touch & hold signal from $sideName bud")
         val state = AppState.callState
         if (state == CallState.RINGING && settings.holdDeclines) {
@@ -916,6 +926,7 @@ class GestureService : Service(), BudsLink.Listener {
     private fun onEarbudKey(keyCode: Int) {
         val state = AppState.callState
         AppState.log("Earbud button: ${keyName(keyCode)} (call ${state.name.lowercase().replace('_', ' ')})")
+        if (touchLocked("Earbud button")) return
         if (!doubleTap.onKey(now(), keyCode)) return
         val action = when (state) {
             CallState.RINGING -> "answer"
