@@ -53,35 +53,6 @@ class DoubleTapDetector(private val maxGap: Double = 0.7) {
     }
 }
 
-/**
- * A double tap the buds didn't recognise. In real calls (23 Dec) they reported a slightly slow or
- * firm double tap as two separate touches: a tap (kind 1) and a "touched" (kind 4), 0.5–1.1 s
- * apart, in either order. So two touches on one bud close together count, if at least one is a tap.
- * A touch can also be the start of a hold (kind 5 follows, up to ~1 s later), so a pair that ends
- * in a touch only counts once [HOLD_WAIT] has passed without one.
- */
-class SlowDoubleTap {
-    enum class Result { NO, YES, WAIT }
-    private var last = Double.NEGATIVE_INFINITY
-    private var lastLeft = false
-    private var lastKind = 0
-
-    fun onTouch(t: Double, left: Boolean, kind: Int): Result {
-        if (kind != 1 && kind != 4) { reset(); return Result.NO }   // a real double tap, or a hold
-        val pair = t - last <= MAX_GAP && left == lastLeft && (kind == 1 || lastKind == 1)
-        if (pair) { reset(); return if (kind == 1) Result.YES else Result.WAIT }
-        last = t; lastLeft = left; lastKind = kind
-        return Result.NO
-    }
-
-    fun reset() { last = Double.NEGATIVE_INFINITY }
-
-    companion object {
-        const val MAX_GAP = 1.3     // s between the two touches
-        const val HOLD_WAIT = 1.2   // s
-    }
-}
-
 fun keyName(code: Int): String = when (code) {
     DoubleTapDetector.KEYCODE_HEADSETHOOK -> "HEADSETHOOK"
     DoubleTapDetector.KEYCODE_MEDIA_PLAY_PAUSE -> "PLAY_PAUSE"

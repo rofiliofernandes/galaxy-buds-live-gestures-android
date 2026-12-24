@@ -623,33 +623,7 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
-    override fun onTouchSignal(left: Boolean, kind: Int) {
-        detector.touched()
-        main.post { slowDoubleTap(left, kind) }
-    }
-
-    private val slowTap = SlowDoubleTap()
-    private val slowTapConfirmed = Runnable { endCallBySlowTap() }
-
-    /** During a call, two touches the buds didn't put together as a double tap end it too. */
-    private fun slowDoubleTap(left: Boolean, kind: Int) {
-        main.removeCallbacks(slowTapConfirmed)   // whatever comes next, the pair isn't just a pair any more
-        // not while a bud is being put in or taken out – that touches it several times
-        if (AppState.callState != CallState.IN_CALL || !settings.doubleTapEnds || now() - lastWearChange < WEAR_IGNORE_S) { slowTap.reset(); return }
-        when (slowTap.onTouch(now(), left, kind)) {
-            SlowDoubleTap.Result.YES -> endCallBySlowTap()
-            SlowDoubleTap.Result.WAIT -> main.postDelayed(slowTapConfirmed, (SlowDoubleTap.HOLD_WAIT * 1000).toLong())
-            SlowDoubleTap.Result.NO -> {}
-        }
-    }
-
-    private fun endCallBySlowTap() {
-        if (AppState.callState != CallState.IN_CALL) return
-        if (settings.testMode) { AppState.log("Two taps – would hang up (test mode)"); return }
-        val res = CallNotificationListener.instance?.hangUp() ?: "Couldn't end the call (notification access off)"
-        AppState.log("Two taps → $res")
-        updateNotification(res)
-    }
+    override fun onTouchSignal() { detector.touched() }
 
     override fun onBudsSettings() { main.post { restoreTouchChoice() } }
 

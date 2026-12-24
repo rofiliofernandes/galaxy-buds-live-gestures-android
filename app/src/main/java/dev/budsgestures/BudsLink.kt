@@ -24,9 +24,8 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
         fun onQuaternion(q: FloatArray)
         fun onWearChanged()
         fun onTouchAndHold(side: String)
-        /** Any touch report (message 45): side and kind (1–3 taps, 4 touched, 5 / 7 holding).
-         *  The bud may have moved in the ear. */
-        fun onTouchSignal(left: Boolean, kind: Int)
+        /** The buds reported a touch (message 45) – the bud may have moved in the ear. */
+        fun onTouchSignal()
         /** The buds' settings (touch options etc.) have been read after connecting. */
         fun onBudsSettings()
         /** A single / double / triple tap on a bud. */
@@ -329,7 +328,7 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             val gap = if (lastTouchMs == 0L || now - lastTouchMs > 5000) "first" else "+${now - lastTouchMs} ms"
             lastTouchMs = now
             AppState.detail("Touch signal ${m.id} ($gap): " + m.payload.joinToString(" ") { "%02x".format(it.toInt() and 0xFF) })
-            if (m.payload.size >= 2) listener.onTouchSignal(m.payload[0].toInt() == 0, m.payload[1].toInt() and 0xFF)
+            listener.onTouchSignal()
             BudsProtocol.parseTap(m.payload)?.let { listener.onTap(it.left, it.count) }
             BudsProtocol.parseHoldTick(m.payload)?.let { listener.onHoldTick(it) }
         }
