@@ -292,9 +292,7 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     fun updateSensor() {
-        val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
         val needed = isRecording || calibrationListener != null ||
-            (settings.lookUpAssistant && settings.gesturesOn && wearingNow) ||   // look up for Gemini: any time you wear them AppState.practiceState != null || AppState.gesturesPageVisible ||
             // in a call nothing uses the head any more (tilt to hang up was removed, 23 Dec)
             (settings.gesturesOn && (AppState.callState == CallState.RINGING ||
                 (AppState.callState == CallState.IDLE && CallNotificationListener.instance?.hasPlayers() != false)))
@@ -530,8 +528,6 @@ class GestureService : Service(), BudsLink.Listener {
             val n = sqrt(q.sumOf { (it * it).toDouble() })
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
-        detector.lookUpEnabled = settings.lookUpAssistant && settings.gesturesOn &&
-            AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         detector.ignoreAfterTurn = AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         detector.quickTiltEnabled = settings.tiltSkip && settings.mediaGestures && settings.gesturesOn &&
             AppState.gestureCallState() == CallState.IDLE && !AppState.practising
@@ -736,21 +732,6 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- head gestures (main thread)
 
-    /** Gemini (or whichever assistant is the phone's default), listening through the buds.
-     *  Starting a screen from the background needs "Display over other apps". The invisible
-     *  AssistActivity does the opening and logs how it went. */
-    private fun startAssistant(): String {
-        if (!android.provider.Settings.canDrawOverlays(this))
-            return "couldn't start Gemini – allow \"Display over other apps\" for Galaxy Buds"
-        return try {
-            startActivity(Intent(this, AssistActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
-            "opening Gemini"
-        } catch (e: Exception) { "couldn't start Gemini: ${e.message}" }
-    }
-
-    /** Gemini has opened: only now the beep, so a beep always means it worked. */
-    fun assistantOpened() = main.post { beep(ToneGenerator.TONE_PROP_ACK, 120, AudioManager.STREAM_MUSIC) }
-
     /** Quick tilt with music playing: right = next song, left = previous. The song changing is
      *  the confirmation, so no beep. */
     private fun skipSong(next: Boolean) {
@@ -775,13 +756,6 @@ class GestureService : Service(), BudsLink.Listener {
         when (g) {
             GestureDetector.Gesture.QUICK_TILT_LEFT, GestureDetector.Gesture.QUICK_TILT_RIGHT -> {
                 skipSong(next = g == GestureDetector.Gesture.QUICK_TILT_RIGHT); return
-            }
-            GestureDetector.Gesture.LOOK_UP -> {
-                val wearingNow = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
-                if (!wearingNow) return
-                if (settings.testMode) { AppState.log("Looked up – would start Gemini (test mode)"); return }
-                AppState.log("Looked up → ${startAssistant()}")   // beeps once it has really opened
-                return
             }
             else -> {}
         }

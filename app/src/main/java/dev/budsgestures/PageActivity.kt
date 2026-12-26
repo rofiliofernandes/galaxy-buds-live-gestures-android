@@ -252,13 +252,6 @@ class PageActivity : Activity() {
                 GestureService.instance?.updateSensor()   // off = the buds' sensor stops too (battery)
             },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
-            ui.switchRow("Look up for Gemini", "Look up and hold for a second to talk to Gemini. Keeps head tracking on whenever you wear the buds, so it uses more battery.",
-                get = { settings.lookUpAssistant }) {
-                settings.lookUpAssistant = it
-                GestureService.instance?.updateSensor()
-                if (it && !android.provider.Settings.canDrawOverlays(this))
-                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-            },
             ui.switchRow("Tell me when gestures stop", "Says \"Head gestures paused\" in your buds if they stop working, and when they're back",
                 get = { settings.speakStatus }) { settings.speakStatus = it },
             ui.switchRow("Say who's calling", "Announces the caller in your buds – phone and WhatsApp calls",

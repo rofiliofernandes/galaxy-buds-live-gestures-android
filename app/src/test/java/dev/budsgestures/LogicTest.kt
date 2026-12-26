@@ -138,48 +138,6 @@ class LogicTest {
     // ordinary small movements hung the call up.
     // Practice and every call switch the sensor on; a tilt made in the first seconds must
     // count (the first fix for the reconnect ignored everything for 4 s).
-    // A quick lean to the right during the countdown cancels it, even a small one that leaves
-    // the head still tilted left, and straightening up afterwards doesn't start another.
-    private fun runLookUp(dur: Double, nod: (Double) -> Double, turn: (Double) -> Double = { 0.0 }): List<GestureDetector.Gesture> {
-        val det = GestureDetector(); det.setUpright(GestureDetector.upOf(base)); det.lookUpEnabled = true
-        val out = mutableListOf<GestureDetector.Gesture>()
-        var i = 0
-        while (i / 20.0 < dur) {
-            val t = i / 20.0; i++
-            val q = pose(turn(t), nod(t), 0.0)
-            det.feed(t, q[1], q[2], q[3], q[0], S)?.let { out += it }
-        }
-        return out
-    }
-
-    @Test fun lookUpAndHoldStartsAssistant() {
-        val out = runLookUp(10.0, { t -> hold(t, 3.0, 5.0, -0.5) })     // chin up 0.5 for 2 s
-        assertTrue("look up: $out", out == listOf(GestureDetector.Gesture.LOOK_UP))
-    }
-
-    @Test fun lookingUpBrieflyIsNotAssistant() {
-        val out = runLookUp(10.0, { t -> hold(t, 3.0, 3.6, -0.5) })     // glance up for 0.6 s
-        assertTrue("glance up: $out", GestureDetector.Gesture.LOOK_UP !in out)
-    }
-
-    @Test fun leaningBackSlowlyIsNotAssistant() {
-        // easing the head back over 4 s (into a chair) isn't a deliberate look up
-        val out = runLookUp(15.0, { t -> -0.6 * ((t - 3.0) / 4.0).coerceIn(0.0, 1.0) })
-        assertTrue("lean back: $out", GestureDetector.Gesture.LOOK_UP !in out)
-    }
-
-    @Test fun nodsStillWorkWithLookUpOn() {
-        val nod = dip(4.0, 1, 0.30, 0.55)
-        val out = runLookUp(10.0, nod)
-        assertTrue("nod: $out", out == listOf(NOD))
-    }
-
-    @Test fun walkingIsNotAssistant() {
-        val out = runLookUp(60.0, ::walkNod, ::walkTurn)
-        assertTrue("walking: $out", GestureDetector.Gesture.LOOK_UP !in out)
-    }
-
-    // S23, 15 Dec: tilting to 0.43 and settling to 0.33 straight away cancelled the countdown.
     // The real screenshots, projected onto the head axes
     private fun angles(b: DoubleArray, q: DoubleArray): Triple<Double, Double, Double> {
         val det = GestureDetector()
@@ -459,11 +417,11 @@ class LogicTest {
     @Test fun noGesturesInACall() = assertEquals(emptyList<Any>(),
         run(12.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }, nod = dip(8.0, 2, 0.35, 0.5), quickTilt = true))
 
-    // ------------------------------------------------------------ looking around (23 Dec: false plays and Gemini)
+    // ------------------------------------------------------------ looking around (23 Dec: false plays)
 
-    private fun around(dur: Double, mode: GestureDetector.Mode, on: Boolean = true, lookUp: Boolean = false,
+    private fun around(dur: Double, mode: GestureDetector.Mode, on: Boolean = true,
                        turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }): List<GestureDetector.Gesture> {
-        return run(dur, mode, turn = turn, nod = nod) { ignoreAfterTurn = on; lookUpEnabled = lookUp }
+        return run(dur, mode, turn = turn, nod = nod) { ignoreAfterTurn = on }
     }
     private val glance = { t: Double -> hold(t, 3.0, 4.0, 0.6) }   // look to one side and back
 
@@ -475,13 +433,6 @@ class LogicTest {
     @Test fun nodFacingForwardCounts() = assertEquals(listOf(NOD), around(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
     @Test fun nodRightAfterAShakeStillCounts() = assertEquals(listOf(SHAKE, NOD),
         around(9.0, S, turn = osc(3.0, 1, 0.8, 0.6), nod = dip(4.6, 1, 0.35, 0.5)))
-    @Test fun lookUpRightAfterTurningIsIgnored() {
-        val up = { t: Double -> hold(t, 4.6, 7.5, -0.6) }
-        assertTrue(GestureDetector.Gesture.LOOK_UP in around(10.0, D, on = false, lookUp = true, turn = { hold(it, 3.6, 5.2, 0.9) }, nod = up))
-        assertTrue(GestureDetector.Gesture.LOOK_UP !in around(10.0, D, lookUp = true, turn = { hold(it, 3.6, 5.2, 0.9) }, nod = up))
-        assertTrue(GestureDetector.Gesture.LOOK_UP in around(10.0, D, lookUp = true, nod = up))
-    }
-
     // ------------------------------------------------------------ jittery samples (as the real buds send)
 
     /** Like [run], but every other sample is ~1° off (the buds alternate between two readings). */

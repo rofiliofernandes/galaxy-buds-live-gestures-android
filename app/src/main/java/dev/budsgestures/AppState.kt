@@ -203,12 +203,6 @@ class Settings(ctx: Context) {
         get() = p.getInt("lowBatteryWarn", 30)
         set(v) = p.edit().putInt("lowBatteryWarn", v).apply()
 
-    /** Look up and hold for a second to start Gemini (keeps head tracking on while worn). */
-    var lookUpAssistant: Boolean
-        get() = p.getBoolean("lookUpAssistant", false)
-        set(v) = p.edit().putBoolean("lookUpAssistant", v).apply()
-
-
     var leftHold: HoldAction
         get() = HoldAction.from(p.getString("leftHold", null), HoldAction.VOLUME_DOWN)
         set(v) = p.edit().putString("leftHold", v.name).apply()

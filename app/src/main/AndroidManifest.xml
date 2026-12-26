@@ -20,11 +20,6 @@
     <!-- Only used to tell you if a Galaxy Wearable / Buds plugin app is enabled (it competes for the buds) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
-    <!-- So the look-up gesture can open the Gemini app if the phone's assistant doesn't answer -->
-    <queries>
-        <package android:name="com.google.android.apps.bard" />
-    </queries>
-
     <application
         android:label="Galaxy Buds"
         android:icon="@drawable/ic_launcher"
@@ -52,15 +47,6 @@
             android:name=".CalibrateActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
-
-        <!-- Invisible: opens the phone's assistant (Gemini) for the look-up gesture, then closes -->
-        <activity
-            android:name=".AssistActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".PracticeCallActivity"

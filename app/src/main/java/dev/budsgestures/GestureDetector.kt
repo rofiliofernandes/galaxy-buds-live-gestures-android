@@ -29,7 +29,7 @@ class GestureDetector(
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
-    enum class Gesture { NOD, SHAKE, LOOK_UP, QUICK_TILT_LEFT, QUICK_TILT_RIGHT }
+    enum class Gesture { NOD, SHAKE, QUICK_TILT_LEFT, QUICK_TILT_RIGHT }
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
@@ -37,11 +37,8 @@ class GestureDetector(
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
-        const val LOOK_UP_ANGLE = 0.35      // chin up this far (rad, ~20°)…
-        const val LOOK_UP_START = 0.8       // …got there within this long of being level…
-        const val LOOK_UP_HOLD = 1.0        // …and held for this long
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
-        const val AFTER_TURN = 2.0          // …and nods and look-ups don't count for this long after
+        const val AFTER_TURN = 2.0          // …and nods don't count for this long after
         const val QUICK_TILT = 0.25         // quick tilt to skip songs: ear toward a shoulder this far (rad, ~14°)…
         const val QUICK_TILT_START = 0.6    // …getting there within this long of being level…
         const val QUICK_TILT_BACK = 1.2     // …and back to level within this long (holding it isn't a quick tilt)
@@ -240,38 +237,13 @@ class GestureDetector(
     // ------------------------------------------------------------ looking around isn't a gesture
     //
     // Looking round while walking or driving dips and lifts the head too. In the 23 Dec log every
-    // stray nod (10 of 10, each able to start paused music) and every stray look-up (8 of 8) came
-    // within about 2 s of a big turn of the head. A nod or look-up on purpose starts facing forward.
+    // stray nod (10 of 10, each able to start paused music) came within about 2 s of a big turn
+    // of the head. A nod on purpose starts facing forward.
 
     /** Set by the service when no call is ringing: answering a call must never be held back. */
     @Volatile var ignoreAfterTurn = false
     private var lastBigTurn = Double.NEGATIVE_INFINITY
     private fun justTurned(t: Double) = ignoreAfterTurn && t - lastBigTurn < AFTER_TURN
-
-    // ------------------------------------------------------------ look up and hold
-    //
-    // Chin up past LOOK_UP_ANGLE, moved there on purpose (from level within LOOK_UP_START s)
-    // and held for LOOK_UP_HOLD s – a nod comes straight back, so it never gets that far.
-    // Measured against the slow resting pose, which hardly moves in a second.
-
-    /** Set by the service: only when the setting is on and no call is going on. */
-    @Volatile var lookUpEnabled = false
-    private var lookUpSince = Double.NaN
-    private var lastLevel = Double.NEGATIVE_INFINITY
-    var lookUpAngle = 0.0       // + = chin up (for the log)
-        private set
-
-    private fun lookUp(t: Double, q: DoubleArray): Gesture? {
-        val up = -dot(rotVec(rel(slowBase!!, q)), nodAxis)
-        lookUpAngle = up
-        if (up < LOOK_UP_ANGLE * 0.4) { lastLevel = t; lookUpSince = Double.NaN; return null }
-        if (up < LOOK_UP_ANGLE) { if (!lookUpSince.isNaN() && up < LOOK_UP_ANGLE * 0.7) lookUpSince = Double.NaN; return null }
-        if (lookUpSince.isNaN()) { if (t - lastLevel <= LOOK_UP_START) lookUpSince = t; return null }
-        if (t - lookUpSince < LOOK_UP_HOLD) return null
-        lookUpSince = Double.NaN; lastLevel = Double.NEGATIVE_INFINITY   // look down again before the next one
-        if (justTurned(t)) { nearMiss = "Look up not counted: right after turning your head"; return null }
-        return fire(t, Gesture.LOOK_UP)
-    }
 
     private var settleUntil = 0.0
     @Volatile private var touchPending = false
@@ -448,8 +420,6 @@ class GestureDetector(
         // The pause after a nod or shake stops its own bounce-back counting as another one.
         if (t < blockedUntil) { why("just after another gesture"); qtSide = 0; return null }
 
-        if (lookUpEnabled && mode != Mode.IN_CALL) lookUp(t, q)?.let { return it }
-
         return when (mode) {
             Mode.IN_CALL -> null
             Mode.SINGLE, Mode.DOUBLE -> {
@@ -532,7 +502,7 @@ class GestureDetector(
 
     private fun fire(t: Double, g: Gesture): Gesture {
         nod.reset(); shake.reset()
-        if (g != Gesture.LOOK_UP) { nodWatch.cancel(); shakeWatch.cancel() }
+        nodWatch.cancel(); shakeWatch.cancel()
         // The full pause only stops the *same* gesture repeating (a shake's bounce-back being
         // read as a second shake). Switching to the other one – pausing by mistake and nodding
         // straight away to play again – only waits for the head to settle.
