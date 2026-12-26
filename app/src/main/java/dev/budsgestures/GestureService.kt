@@ -293,6 +293,7 @@ class GestureService : Service(), BudsLink.Listener {
 
     fun updateSensor() {
         val needed = isRecording || calibrationListener != null ||
+            AppState.practiceState != null || AppState.gesturesPageVisible ||
             // in a call nothing uses the head any more (tilt to hang up was removed, 23 Dec)
             (settings.gesturesOn && (AppState.callState == CallState.RINGING ||
                 (AppState.callState == CallState.IDLE && CallNotificationListener.instance?.hasPlayers() != false)))
