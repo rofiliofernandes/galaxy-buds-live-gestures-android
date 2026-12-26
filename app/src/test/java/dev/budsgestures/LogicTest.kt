@@ -433,6 +433,15 @@ class LogicTest {
     @Test fun nodFacingForwardCounts() = assertEquals(listOf(NOD), around(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
     @Test fun nodRightAfterAShakeStillCounts() = assertEquals(listOf(SHAKE, NOD),
         around(9.0, S, turn = osc(3.0, 1, 0.8, 0.6), nod = dip(4.6, 1, 0.35, 0.5)))
+    // ------------------------------------------------------------ slow nods (26 Dec: "so hard to use")
+
+    @Test fun oneSlowNodIsJustLookingDown() = assertEquals(emptyList<Any>(), around(9.0, S, nod = dip(3.0, 1, 0.5, 2.2)))
+    @Test fun twoSlowNodsCount() = assertEquals(listOf(NOD), around(11.0, S, nod = { t -> dip(3.0, 1, 0.5, 2.2)(t) + dip(5.4, 1, 0.5, 2.2)(t) }))
+    @Test fun twoSlowDipsWhileTurningAreNotANod() = assertTrue(NOD !in
+        around(11.0, S, turn = { hold(it, 5.8, 6.6, 0.6) }, nod = { t -> dip(3.0, 1, 0.5, 2.2)(t) + dip(5.4, 1, 0.5, 2.2)(t) }))
+    @Test fun lookingDownTwiceFarApartIsIgnored() = assertEquals(emptyList<Any>(),
+        around(16.0, S, nod = { t -> dip(3.0, 1, 0.5, 2.2)(t) + dip(10.0, 1, 0.5, 2.2)(t) }))
+
     // ------------------------------------------------------------ jittery samples (as the real buds send)
 
     /** Like [run], but every other sample is ~1° off (the buds alternate between two readings). */

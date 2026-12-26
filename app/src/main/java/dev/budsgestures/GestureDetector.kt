@@ -37,6 +37,8 @@ class GestureDetector(
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
+        const val SLOW_NOD = 1.6            // s: a nod too slow to count alone (0.9 s) still counts…
+        const val SLOW_PAIR = 3.5           // …if you nod again within this long
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
         const val AFTER_TURN = 2.0          // …and nods don't count for this long after
         const val QUICK_TILT = 0.25         // quick tilt to skip songs: ear toward a shoulder this far (rad, ~14°)…
@@ -404,6 +406,9 @@ class GestureDetector(
         if (steady[0] != 0.0 || steady[1] != 0.0 || steady[2] != 0.0)
             fastBase = normQ(mul(fastBase!!, expQ(DoubleArray(3) { steady[it] * dt })))
         updateAxes(slowBase!!)
+        // turn left, nod down and tilt left always sit the same way round; if these don't, one of
+        // them was recorded backwards and "down" can't be trusted
+        nod.bothWays = defaultsDontFit || dot(cross(upAxis, nodAxis), tiltAxis) > 0
         val r = rotVec(rel(fastBase!!, q))
         nod.update(t, dot(r, nodAxis), window)
         shake.update(t, dot(r, upAxis), window)
@@ -432,7 +437,7 @@ class GestureDetector(
                 // Music needs two clear, quick gestures: two nods that each go down and come
                 // straight back, or a shake that swings left-right-left (or right-left-right).
                 // Slow posture changes, chewing or looking around don't add up to that.
-                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && (if (single) nod.quickReturns(t) >= 1 else nod.quickReturnsInWindow() >= 2)
+                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && (if (single) nod.quickReturns(t) >= 1 || nod.slowPair(t) else nod.quickReturnsInWindow() >= 2)
                 val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t, offCentre = steadyFor > 2.0) else shake.alternatingSwings() >= 3
                 if (lastGesture == Gesture.NOD && t < sameUntil) nodWatch.why("too soon after the last nod")
                 if (lastGesture == Gesture.SHAKE && t < sameUntil) shakeWatch.why("too soon after the last shake")
@@ -600,9 +605,12 @@ class GestureDetector(
         private var excursionStart = 0.0
         private val beats = ArrayDeque<Pair<Double, Int>>()
         private val returns = ArrayDeque<Double>()
+        private val slowReturns = ArrayDeque<Double>()
         private val peaks = ArrayDeque<Pair<Double, Double>>()
         private val values = ArrayDeque<Pair<Double, Double>>()
         var dev = 0.0
+        /** Count returns from either side (when it isn't sure which way is down). */
+        var bothWays = false
 
         fun update(now: Double, value: Double, window: Double) {
             dev = value
@@ -613,7 +621,12 @@ class GestureDetector(
                 if (dir == 0) excursionStart = now
                 dir = -1; beats.addLast(now to -1)
             } else if (abs(dev) < t * 0.4 && dir != 0) {
-                if (now - excursionStart <= 0.9) returns.addLast(now)
+                // Only dips downward are nods. After looking down for a moment the resting pose has
+                // followed the head, so coming back up looks like a quick swing the other way: on
+                // 23 Dec 16 of 29 nods were that (looking down at the phone and up again).
+                val took = now - excursionStart
+                if ((dir == 1 || bothWays) && took <= 0.9) returns.addLast(now)
+                if ((dir == 1 || bothWays) && took <= SLOW_NOD) slowReturns.addLast(now)
                 dir = 0
             }
             peaks.addLast(now to abs(dev) / t)
@@ -621,10 +634,13 @@ class GestureDetector(
             while (values.isNotEmpty() && now - values.first().first > 1.0) values.removeFirst()
             while (beats.isNotEmpty() && now - beats.first().first > window) beats.removeFirst()
             while (returns.isNotEmpty() && now - returns.first() > window) returns.removeFirst()
+            while (slowReturns.isNotEmpty() && now - slowReturns.first() > SLOW_PAIR) slowReturns.removeFirst()
             while (peaks.isNotEmpty() && now - peaks.first().first > window) peaks.removeFirst()
         }
 
         fun quickReturnsInWindow() = returns.size
+        /** Two unhurried nods in a row, the second one just now. */
+        fun slowPair(now: Double) = slowReturns.size >= 2 && now - slowReturns.last() <= 0.5
         /** Longest run of swings that each go the opposite way to the one before. */
         fun alternatingSwings(): Int {
             var best = 0; var run = 0; var last = 0
@@ -652,6 +668,6 @@ class GestureDetector(
             return false
         }
         fun strength() = peaks.maxOfOrNull { it.second } ?: 0.0
-        fun reset() { beats.clear(); returns.clear(); peaks.clear(); values.clear(); dir = 0 }
+        fun reset() { beats.clear(); returns.clear(); slowReturns.clear(); peaks.clear(); values.clear(); dir = 0 }
     }
 }
