@@ -813,27 +813,25 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.log("$name → ignored (" + (when { !settings.mediaGestures -> "music gestures are off"; !hadPlayers -> "no music or video app open"
                 else -> "already playing: ${listener.describeSessions()}" }) + ")")
         } else AppState.log("$name → ${result ?: "ignored"}")
-        val tone = if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT
         result?.let {
             updateNotification(it)
             if (state == CallState.IDLE) {
-                // Music: beep only once the music has really started or stopped, so a beep
-                // always means it worked. (16 Dec: YouTube stayed paused, and every false nod
-                // while moving about sent Play again and beeped, every few seconds.)
-                // Look every 50 ms and beep the moment it changes: waiting a fixed 1.2 s felt slow (24 Dec).
-                if (wasPlaying == nod) { AppState.detail("Nothing was playing – no beep"); return }   // shake with the music already paused
+                // Music: no beep – over Bluetooth it always came late (26 Dec), and the music
+                // starting or stopping already says it worked. Log how long that took.
+                if (wasPlaying == nod) { AppState.detail("Nothing was playing – nothing to pause"); return }   // shake with the music already paused
                 val started = SystemClock.elapsedRealtime()
                 fun check() {
-                    if (listener.isPlaying() == nod) beep(tone, 120, AudioManager.STREAM_MUSIC)
-                    else if (SystemClock.elapsedRealtime() - started < 1500) main.postDelayed({ check() }, 50)
-                    else AppState.log(if (nod) "Nothing started playing – no beep" + (if (!hadPlayers) " (open a music or video app first)" else "")
-                        else "Still playing – no beep")
+                    val ms = SystemClock.elapsedRealtime() - started
+                    if (listener.isPlaying() == nod) AppState.detail("Music ${if (nod) "started" else "stopped"} after $ms ms")
+                    else if (ms < 1500) main.postDelayed({ check() }, 50)
+                    else AppState.log(if (nod) "Nothing started playing" + (if (!hadPlayers) " (open a music or video app first)" else "")
+                        else "Still playing")
                 }
                 check()
                 return
             }
             // Calls: a short confirmation tone in the buds, only if it worked
-            if (!it.startsWith("Couldn't")) beep(tone, 120, AudioManager.STREAM_MUSIC)
+            if (!it.startsWith("Couldn't")) beep(if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT, 120, AudioManager.STREAM_MUSIC)
         }
     }
 
