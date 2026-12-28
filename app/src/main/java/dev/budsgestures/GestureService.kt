@@ -643,7 +643,7 @@ class GestureService : Service(), BudsLink.Listener {
     }
 
     override fun onTouchAndHold(side: String) { main.post { onHold(side) } }
-    override fun onTouchSignal() { detector.touched() }
+    override fun onTouchSignal() { detector.touched(); sleep.reset() }   // touching a bud: awake
 
     override fun onBudsSettings() { main.post { restoreTouchChoice() } }
 
@@ -686,6 +686,7 @@ class GestureService : Service(), BudsLink.Listener {
     private val volumeReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            sleep.reset()   // changing the volume: awake
             if (ownVolumeChanges > 0) { ownVolumeChanges--; return }
             val speed = settings.holdVolumeSpeed
             if (speed == 1 || SystemClock.elapsedRealtime() > holdUntil) return
