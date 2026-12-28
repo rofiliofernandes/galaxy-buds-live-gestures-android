@@ -32,7 +32,6 @@ object AppState {
     @Volatile var samplesPerSec = 0.0
     @Volatile var nodDev = 0.0
     @Volatile var shakeDev = 0.0
-    @Volatile var tiltDev = 0.0
     @Volatile var serviceRunning = false
     /** Home screen open: refresh voltage & temperature more often. */
     @Volatile var homeVisible = false

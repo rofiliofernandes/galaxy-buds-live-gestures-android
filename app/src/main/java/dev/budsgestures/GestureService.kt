@@ -182,23 +182,22 @@ class GestureService : Service(), BudsLink.Listener {
 
     private var axesFor = ""
     // Practice diagnostics: the biggest movement seen each second, so the log shows how close
-    // a nod / shake / tilt came to counting.
+    // a nod / shake came to counting.
     private var peakStart = 0L
-    private var peakNod = 0.0; private var peakTurn = 0.0; private var peakTilt = 0.0; private var peakSamples = 0
+    private var peakNod = 0.0; private var peakTurn = 0.0; private var peakSamples = 0
 
     private fun practicePeaks(mode: GestureDetector.Mode) {
         val ms = ms0()
         peakNod = maxOf(peakNod, kotlin.math.abs(detector.nodDeviation))
         peakTurn = maxOf(peakTurn, kotlin.math.abs(detector.shakeDeviation))
-        peakTilt = maxOf(peakTilt, detector.tiltAngle)
         peakSamples++
         if (ms - peakStart >= 1000) {
             if (peakStart != 0L) {
                 val (n, t) = settings.thresholds()
-                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · tilt %.2f (quick tilt needs 0.25) · %d samples, axes %s"
-                    .format(peakNod, n, peakTurn, t, peakTilt, peakSamples, detector.axesSource))
+                AppState.detail("Practice (${mode.name.lowercase()}): biggest nod %.2f (needs %.2f) · turn %.2f (needs %.2f) · %d samples, axes %s"
+                    .format(peakNod, n, peakTurn, t, peakSamples, detector.axesSource))
             }
-            peakStart = ms; peakNod = 0.0; peakTurn = 0.0; peakTilt = 0.0; peakSamples = 0
+            peakStart = ms; peakNod = 0.0; peakTurn = 0.0; peakSamples = 0
         }
     }
 
@@ -563,22 +562,21 @@ class GestureService : Service(), BudsLink.Listener {
         }
         if (calibrationListener != null || (!settings.gesturesOn && !AppState.practising)) {
             if (ms0() - lastUiMs > 200) { AppState.nodDev = detector.nodDeviation; AppState.shakeDev = detector.shakeDeviation
-                AppState.tiltDev = detector.tiltAngle; AppState.changed(); lastUiMs = ms0() }
+                AppState.changed(); lastUiMs = ms0() }
             return
         }
         val ms = SystemClock.elapsedRealtime()
         if (ms - lastUiMs > 200) {
             AppState.nodDev = detector.nodDeviation
             AppState.shakeDev = detector.shakeDeviation
-            AppState.tiltDev = detector.tiltAngle
             AppState.changed()
             lastUiMs = ms
         }
         if (AppState.practising) practicePeaks(mode)
         else if (AppState.callState == CallState.RINGING) ringDiagnostics()
         if (g != null) {
-            AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f tilt %+.2f, axes ${detector.axesSource}".format(
-                detector.nodDeviation, detector.shakeDeviation, detector.tiltAngle))
+            AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f, axes ${detector.axesSource}".format(
+                detector.nodDeviation, detector.shakeDeviation))
             main.post { onGesture(g, mode) }
         }
     }
