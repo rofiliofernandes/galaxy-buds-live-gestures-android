@@ -79,10 +79,10 @@ class LogicTest {
 
     private fun run(dur: Double, mode: GestureDetector.Mode,
                     turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 },
-                    quickTilt: Boolean = false, setup: GestureDetector.() -> Unit = {}
+                    setup: GestureDetector.() -> Unit = {}
     ): List<GestureDetector.Gesture> {
         val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
-        det.setUpright(GestureDetector.upOf(base)); det.quickTiltEnabled = quickTilt; det.setup()
+        det.setUpright(GestureDetector.upOf(base)); det.setup()
         var i = 0
         while (i / 20.0 < dur) {
             val t = i / 20.0
@@ -107,8 +107,6 @@ class LogicTest {
     private val C = GestureDetector.Mode.IN_CALL
     private val NOD = GestureDetector.Gesture.NOD
     private val SHAKE = GestureDetector.Gesture.SHAKE
-    private val NEXT = GestureDetector.Gesture.QUICK_TILT_RIGHT
-    private val PREV = GestureDetector.Gesture.QUICK_TILT_LEFT
 
     @Test fun stillDoesNothing() { for (m in listOf(D, S, C)) assertEquals(emptyList<Any>(), run(10.0, m)) }
     @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
@@ -378,11 +376,6 @@ class LogicTest {
         assertNotNull(axes)
         val cal = GestureDetector().apply { setHeadAxes(axes) }
         assertEquals(listOf(NOD), runOther(cal, 8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
-        // the calibrated tilt direction tells left from right
-        val cal2 = GestureDetector().apply { setHeadAxes(axes); quickTiltEnabled = true }
-        assertEquals(listOf(PREV), runOther(cal2, 8.0, D, tilt = dip(3.0, 1, 0.4, 0.6)))
-        val cal3 = GestureDetector().apply { setHeadAxes(axes); quickTiltEnabled = true }
-        assertEquals(listOf(NEXT), runOther(cal3, 8.0, D, tilt = dip(3.0, 1, -0.4, 0.6)))
         val cal4 = GestureDetector().apply { setHeadAxes(axes) }
         assertEquals(emptyList<Any>(), runOther(cal4, 10.0, S, tilt = { hold(it, 3.0, 4.5, 0.5) }))
     }
@@ -397,25 +390,15 @@ class LogicTest {
         }
     }
 
-    // ------------------------------------------------------------ quick tilt to skip songs (23 Dec)
-
-    @Test fun quickTiltRightIsNextSong() = assertEquals(listOf(NEXT), run(8.0, D, tilt = dip(3.0, 1, -0.35, 0.6), quickTilt = true))
-    @Test fun quickTiltLeftIsPreviousSong() = assertEquals(listOf(PREV), run(8.0, D, tilt = dip(3.0, 1, 0.35, 0.6), quickTilt = true))
-    @Test fun quickTiltWorksWithSingleMusicGestures() = assertEquals(listOf(NEXT), run(8.0, S, tilt = dip(3.0, 1, -0.35, 0.6), quickTilt = true))
-    @Test fun quickTiltWithJitter() = assertEquals(listOf(PREV), runJittery(8.0, D, tilt = dip(3.0, 1, 0.35, 0.6), quickTilt = true))
-    @Test fun twoQuickTiltsSkipTwice() = assertEquals(listOf(NEXT, NEXT),
-        run(10.0, D, tilt = { t -> dip(3.0, 1, -0.35, 0.6)(t) + dip(5.0, 1, -0.35, 0.6)(t) }, quickTilt = true))
-    @Test fun quickTiltOffDoesNothing() = assertEquals(emptyList<Any>(), run(8.0, D, tilt = dip(3.0, 1, -0.35, 0.6)))
-    @Test fun smallTiltDoesNotSkip() = assertEquals(emptyList<Any>(), run(8.0, D, tilt = dip(3.0, 1, -0.18, 0.6), quickTilt = true))
-    @Test fun holdingATiltDoesNotSkip() = assertEquals(emptyList<Any>(), run(10.0, D, tilt = { hold(it, 3.0, 6.0, -0.4) }, quickTilt = true))
-    @Test fun leaningSlowlyDoesNotSkip() = assertEquals(emptyList<Any>(),
-        run(14.0, D, tilt = { t -> if (t < 7.0) ramp(t, 2.0, 3.0, 0.0, 0.4) else ramp(t, 8.0, 3.0, 0.4, 0.0) }, quickTilt = true))
-    @Test fun nodsStillWorkWithQuickTiltOn() = assertEquals(listOf(NOD), run(8.0, D, nod = dip(3.0, 2, 0.35, 0.5), quickTilt = true))
-    @Test fun shakesStillWorkWithQuickTiltOn() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6), quickTilt = true))
-    @Test fun walkingDoesNotSkip() = assertEquals(emptyList<Any>(),
-        run(60.0, D, turn = ::walkTurn, nod = ::walkNod, quickTilt = true).filter { it == NEXT || it == PREV })
+    // Tilting used to skip songs; now a quick tilt either way must do nothing at all.
+    @Test fun quickTiltsDoNothing() {
+        for (m in listOf(S, D, C)) for (a in listOf(-0.35, 0.35)) {
+            assertEquals(emptyList<Any>(), run(8.0, m, tilt = dip(3.0, 1, a, 0.6)))
+            assertEquals(emptyList<Any>(), runJittery(8.0, m, tilt = dip(3.0, 1, a, 0.6)))
+        }
+    }
     @Test fun noGesturesInACall() = assertEquals(emptyList<Any>(),
-        run(12.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }, nod = dip(8.0, 2, 0.35, 0.5), quickTilt = true))
+        run(12.0, C, tilt = { hold(it, 3.0, 7.0, 0.5) }, nod = dip(8.0, 2, 0.35, 0.5)))
 
     // ------------------------------------------------------------ looking around (23 Dec: false plays)
 
@@ -447,10 +430,10 @@ class LogicTest {
     /** Like [run], but every other sample is ~1° off (the buds alternate between two readings). */
     private fun runJittery(dur: Double, mode: GestureDetector.Mode,
                            turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }, tilt: (Double) -> Double = { 0.0 },
-                           upright: Boolean = true, quickTilt: Boolean = false
+                           upright: Boolean = true
     ): List<GestureDetector.Gesture> {
         val det = GestureDetector(); val out = mutableListOf<GestureDetector.Gesture>()
-        if (upright) det.setUpright(GestureDetector.upOf(base)); det.quickTiltEnabled = quickTilt
+        if (upright) det.setUpright(GestureDetector.upOf(base))
         var i = 0
         while (i / 50.0 < dur) {
             val t = i / 50.0

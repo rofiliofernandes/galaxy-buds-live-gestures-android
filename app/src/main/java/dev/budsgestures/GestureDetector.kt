@@ -19,8 +19,6 @@ import kotlin.math.sqrt
  *  SINGLE  (call ringing): one quick nod (down & back) or one quick shake (swing each way)
  *  DOUBLE  (music):        two nods / two shakes
  *  IN_CALL (during call):  nothing (the "tilt left and hold to hang up" gesture was removed, 23 Dec)
- * With music playing, a quick tilt (ear toward a shoulder and straight back) skips songs:
- * QUICK_TILT_RIGHT = next, QUICK_TILT_LEFT = previous.
  */
 class GestureDetector(
     val nodThreshold: Double = 0.18,     // ~10°
@@ -29,7 +27,7 @@ class GestureDetector(
     private val window: Double = 2.0,
     private val cooldown: Double = 1.5,
 ) {
-    enum class Gesture { NOD, SHAKE, QUICK_TILT_LEFT, QUICK_TILT_RIGHT }
+    enum class Gesture { NOD, SHAKE }
     enum class Mode { SINGLE, DOUBLE, IN_CALL }
 
     companion object {
@@ -41,11 +39,6 @@ class GestureDetector(
         const val SLOW_PAIR = 3.5           // …if you nod again within this long
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
         const val AFTER_TURN = 2.0          // …and nods don't count for this long after
-        const val QUICK_TILT = 0.25         // quick tilt to skip songs: ear toward a shoulder this far (rad, ~14°)…
-        const val QUICK_TILT_START = 0.6    // …getting there within this long of being level…
-        const val QUICK_TILT_BACK = 1.2     // …and back to level within this long (holding it isn't a quick tilt)
-        const val QUICK_TILT_PURE = 0.7     // nodding / turning during it must stay below this × the tilt
-        const val QUICK_TILT_AGAIN = 0.8    // s before another quick tilt can count
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
@@ -332,7 +325,6 @@ class GestureDetector(
             rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
-            qtSide = 0
             settleUntil = t + 3.0   // the sensor jumps about for a moment after a spin
             return null
         }
@@ -347,7 +339,7 @@ class GestureDetector(
         if (dt > 1.0) {
             fastBase = q; slowBase = q; prevQ = q; speed = 0.0; history.clear()
             rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
-            tiltAngle = 0.0; partTiltSince = Double.NaN; qtSide = 0
+            tiltAngle = 0.0; partTiltSince = Double.NaN
             nod.reset(); shake.reset()
             freshUntil = t + 4.0
             return null
@@ -365,7 +357,6 @@ class GestureDetector(
             rate.fill(0.0); steady.fill(0.0); steadyRate = 0.0; steadyFor = 0.0
             nod.reset(); shake.reset()
             nod.update(t, 0.0, window); shake.update(t, 0.0, window); tiltAngle = 0.0
-            qtSide = 0
             return null
         }
 
@@ -423,12 +414,11 @@ class GestureDetector(
         if (spinStarting) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
         if (t < driftBlockedUntil && steadyRate < STEADY_MIN) { why("the head was turning one way (spin check)"); return null }
         // The pause after a nod or shake stops its own bounce-back counting as another one.
-        if (t < blockedUntil) { why("just after another gesture"); qtSide = 0; return null }
+        if (t < blockedUntil) { why("just after another gesture"); return null }
 
         return when (mode) {
             Mode.IN_CALL -> null
             Mode.SINGLE, Mode.DOUBLE -> {
-                if (quickTiltEnabled) quickTilt(t, r)?.let { return it }
                 val single = mode == Mode.SINGLE
                 // A tilt must never count as a nod: skip while the head is *being* tilted (more
                 // tilt than nod right now). A tilted posture you've been in for a while doesn't
@@ -455,56 +445,6 @@ class GestureDetector(
         }
     }
 
-    // ------------------------------------------------------------ quick tilt (music)
-    //
-    // Ear toward a shoulder and straight back: right = next song, left = previous. Measured from
-    // the slow resting pose (like the old hang-up tilt), so a moment's pause at the end of the
-    // tilt doesn't fade it away. It must start from level, get there quickly, come back within
-    // QUICK_TILT_BACK s (a held tilt is a posture, not a skip) and be mostly tilt – a nod or a
-    // glance over the shoulder moves the head round the other axes far more.
-
-    /** Set while music is playing (and the setting is on): quick tilts skip songs. */
-    @Volatile var quickTiltEnabled = false
-    private var qtSide = 0                       // +1 left, −1 right while a quick tilt is under way
-    private var qtStart = Double.NaN
-    private var qtLevelAt = Double.NEGATIVE_INFINITY
-    private var qtPeak = 0.0
-    private var qtOther = 0.0
-    private var qtAgainAt = 0.0
-
-    private fun quickTilt(t: Double, r: DoubleArray): Gesture? {
-        val tilt = tiltAngle
-        val other = maxOf(abs(dot(r, nodAxis)), abs(dot(r, upAxis)))
-        if (qtSide == 0) {
-            if (abs(tilt) < QUICK_TILT * 0.4) { qtLevelAt = t; return null }
-            if (abs(tilt) >= QUICK_TILT && t >= qtAgainAt) {
-                if (t - qtLevelAt <= QUICK_TILT_START) {
-                    qtSide = if (tilt > 0) 1 else -1; qtStart = t; qtPeak = abs(tilt); qtOther = other
-                } else if (qtLevelAt > Double.NEGATIVE_INFINITY && t - qtLevelAt < QUICK_TILT_START + 1.0) {
-                    nearMiss = "Quick tilt not counted: tilted too slowly"; qtLevelAt = Double.NEGATIVE_INFINITY
-                }
-            }
-            return null
-        }
-        if (tilt * qtSide > 0) qtPeak = maxOf(qtPeak, abs(tilt))
-        qtOther = maxOf(qtOther, other)
-        if (t - qtStart > QUICK_TILT_BACK) {
-            nearMiss = "Quick tilt not counted: held too long (tilt and come straight back)"
-            qtSide = 0; qtLevelAt = Double.NEGATIVE_INFINITY; return null
-        }
-        if (tilt * qtSide > QUICK_TILT * 0.4) return null
-        // back to level
-        val side = qtSide
-        qtSide = 0; qtLevelAt = t
-        if (qtOther > qtPeak * QUICK_TILT_PURE) {
-            // only worth a log line if it was mostly a tilt (nods and turns lean the head a bit too)
-            if (qtOther < qtPeak) nearMiss = "Quick tilt not counted: too much nodding or turning with it"
-            return null
-        }
-        qtAgainAt = t + QUICK_TILT_AGAIN
-        return fire(t, if (side > 0) Gesture.QUICK_TILT_LEFT else Gesture.QUICK_TILT_RIGHT)
-    }
-
     private fun fire(t: Double, g: Gesture): Gesture {
         nod.reset(); shake.reset()
         nodWatch.cancel(); shakeWatch.cancel()
@@ -512,7 +452,7 @@ class GestureDetector(
         // read as a second shake). Switching to the other one – pausing by mistake and nodding
         // straight away to play again – only waits for the head to settle.
         blockedUntil = t + SWITCH_PAUSE
-        if (g == Gesture.NOD || g == Gesture.SHAKE) { lastGesture = g; sameUntil = t + cooldown }
+        lastGesture = g; sameUntil = t + cooldown
         return g
     }
     // ------------------------------------------------------------ near misses (for the log)
