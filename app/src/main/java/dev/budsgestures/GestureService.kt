@@ -296,7 +296,7 @@ class GestureService : Service(), BudsLink.Listener {
             AppState.practiceState != null || AppState.gesturesPageVisible ||
             // in a call nothing uses the head any more (tilt to hang up was removed, 23 Dec)
             (settings.gesturesOn && (AppState.callState == CallState.RINGING ||
-                (AppState.callState == CallState.IDLE && CallNotificationListener.instance?.hasPlayers() != false)))
+                (AppState.callState == CallState.IDLE && !sleepingLong && CallNotificationListener.instance?.hasPlayers() != false)))
         link.setSensorWanted(needed)
     }
 
@@ -418,6 +418,9 @@ class GestureService : Service(), BudsLink.Listener {
 
     /** When it paused because you seemed asleep; 0 once something plays again. */
     @Volatile private var asleepSince = 0L
+
+    /** Ten minutes after that the buds' motion sensor stops too (it would drain them all night). */
+    private val sleepingLong get() = asleepSince.let { it != 0L && ms0() - it > 600_000 }
 
     /** Pause everything once you've hardly moved for a while. */
     private fun sleepCheck(wearing: Boolean) {
