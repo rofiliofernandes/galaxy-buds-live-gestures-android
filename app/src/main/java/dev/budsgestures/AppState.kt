@@ -126,8 +126,9 @@ object AppState {
 class Settings(ctx: Context) {
     private val p = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    /** Only list gestures in the log. Off unless you turn it on, so a nod really answers from the start. */
     var testMode: Boolean
-        get() = p.getBoolean("testMode", true)
+        get() = p.getBoolean("testMode", false)
         set(v) = p.edit().putBoolean("testMode", v).apply()
 
     var mediaGestures: Boolean
