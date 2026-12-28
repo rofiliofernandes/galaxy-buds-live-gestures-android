@@ -530,8 +530,6 @@ class GestureService : Service(), BudsLink.Listener {
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
         detector.ignoreAfterTurn = AppState.gestureCallState() == CallState.IDLE && !AppState.practising
-        detector.quickTiltEnabled = settings.tiltSkip && settings.mediaGestures && settings.gesturesOn &&
-            AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
         recordSample(q, g)
         detector.nearMiss?.let { miss ->
@@ -733,33 +731,9 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- head gestures (main thread)
 
-    /** Quick tilt with music playing: right = next song, left = previous. The song changing is
-     *  the confirmation, so no beep. */
-    private fun skipSong(next: Boolean) {
-        val name = "Quick tilt ${if (next) "right" else "left"}"
-        val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
-        if (!wearing) { AppState.detail("$name ignored – buds not in your ears"); return }
-        val l = CallNotificationListener.instance ?: run { AppState.log("$name, but notification access is off"); return }
-        if (settings.testMode) {
-            if (l.isPlaying()) AppState.log("$name – would play the ${if (next) "next" else "previous"} song (test mode)")
-            else AppState.detail("$name – nothing playing (test mode)")
-            return
-        }
-        val r = l.skip(next)
-        if (r == null) AppState.detail("$name ignored – no music playing")
-        else { AppState.log("$name → $r"); updateNotification(r) }
-    }
-
     private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
         val state = AppState.gestureCallState()
         val practice = AppState.practising
-
-        when (g) {
-            GestureDetector.Gesture.QUICK_TILT_LEFT, GestureDetector.Gesture.QUICK_TILT_RIGHT -> {
-                skipSong(next = g == GestureDetector.Gesture.QUICK_TILT_RIGHT); return
-            }
-            else -> {}
-        }
 
         val nod = g == GestureDetector.Gesture.NOD
         val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
