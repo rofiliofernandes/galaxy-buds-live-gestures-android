@@ -508,6 +508,7 @@ class GestureService : Service(), BudsLink.Listener {
             }
         }
         if (state != CallState.RINGING) announcer?.stop()
+        confirmCall(state)
         if (state == CallState.RINGING && lastCallState != CallState.RINGING) { ringLogMs = 0L; ringPeakNod = 0.0; ringPeakShake = 0.0; ringSamples = 0 }
         lastCallState = state
         stopTapCatcher()
@@ -800,9 +801,24 @@ class GestureService : Service(), BudsLink.Listener {
                 check()
                 return
             }
-            // Calls: a short confirmation tone in the buds, only if it worked
-            if (!it.startsWith("Couldn't")) beep(if (nod) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT, 120, AudioManager.STREAM_MUSIC)
+            // Calls: the confirmation tone waits until the call really changed (confirmCall)
+            if (!it.startsWith("Couldn't")) {
+                confirmAnswer = nod; confirmUntil = SystemClock.elapsedRealtime() + 10_000
+                confirmCall(AppState.callState)
+            }
         }
+    }
+
+    // Pressing Answer or Decline can do nothing (the caller hung up first, the phone refused), so
+    // the tone comes only once the call was really answered or stopped ringing.
+    private var confirmUntil = 0L
+    private var confirmAnswer = false
+    private fun confirmCall(state: CallState) {
+        if (confirmUntil == 0L) return
+        if (SystemClock.elapsedRealtime() > confirmUntil) { confirmUntil = 0L; return }
+        if (if (confirmAnswer) state != CallState.IN_CALL else state == CallState.RINGING) return
+        confirmUntil = 0L
+        beep(if (confirmAnswer) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_PROMPT, 120, AudioManager.STREAM_MUSIC)
     }
 
     // ---------------------------------------------------- touch & hold ("Other" mode)
