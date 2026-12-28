@@ -28,6 +28,10 @@ class MainActivity : Activity() {
             add(Manifest.permission.ANSWER_PHONE_CALLS)
         }.toTypedArray()
 
+    /** Optional: the ringing number (call log) and the name saved for it (contacts). */
+    private val callerPermissions = arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS)
+    private fun hasCallerPermissions() = callerPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
     private fun hasPermissions() = runtimePermissions
         .filter { it != Manifest.permission.POST_NOTIFICATIONS }
         .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
@@ -100,7 +104,12 @@ class MainActivity : Activity() {
         else if (hasPermissions()) BudsConnectReceiver.startIfBudsConnected(this, "app opened")
     }
     override fun onPause() { AppState.homeVisible = false; AppState.removeListener(refresh); super.onPause() }
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) = ui.refresh()
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        // Android stops asking after it has been refused, so say where to find it
+        if (code == 2 && !hasCallerPermissions())
+            ui.toast("To hear names: phone Settings → Apps → Galaxy Buds → Permissions → allow Call logs and Contacts")
+        ui.refresh()
+    }
 
     private fun shortTouch(v: Int) = when (v) {
         BudsProtocol.TOUCH_OTHER_L, BudsProtocol.TOUCH_OTHER_R -> "app action"
@@ -240,6 +249,8 @@ class MainActivity : Activity() {
         val notif = ui.actionRow("Allow notification access", staticSub = "Needed to answer, decline and hang up calls, and control music") {
             startActivity(Intent(SysSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+        val names = ui.actionRow("Allow callers' names", staticSub = "Call log and contacts, so your buds say \"Call from Mum\". " +
+            "Not wanted? Turn off \"Say who's calling\" in Head gestures.") { requestPermissions(callerPermissions, 2) }
         val battery = ui.actionRow("Allow running in the background", staticSub = "So the app can start by itself when your buds connect") {
             @android.annotation.SuppressLint("BatteryLife")
             val i = Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))
@@ -251,7 +262,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(ui.sectionLabel("Finish setup"))
-            addView(ui.card(perm, notif, battery, overlay))
+            addView(ui.card(perm, notif, names, battery, overlay))
         }
         ui.bind {
             val p = hasPermissions(); val n = CallNotificationListener.isEnabled(this); 
@@ -261,7 +272,9 @@ class MainActivity : Activity() {
             battery.visibility = if (b) View.GONE else View.VISIBLE
             val o = !settings.connectPopup || ConnectPopup.canOverlay(this)
             overlay.visibility = if (o) View.GONE else View.VISIBLE
-            box.visibility = if (p && n && b && o) View.GONE else View.VISIBLE
+            val c = !settings.announceCalls || hasCallerPermissions()
+            names.visibility = if (c) View.GONE else View.VISIBLE
+            box.visibility = if (p && n && c && b && o) View.GONE else View.VISIBLE
         }
         return box
     }

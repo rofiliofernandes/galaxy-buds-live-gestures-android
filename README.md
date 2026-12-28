@@ -24,7 +24,7 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 | Music & videos | Nod = play · Shake = pause (once, or twice in settings) | Double tap = next · Triple tap = previous |
 
 - Works for normal phone calls and WhatsApp calls.
-- **Say who's calling:** the caller's name is spoken in your buds ("Call from Mum, on WhatsApp"; unsaved numbers are "Unknown caller").
+- **Say who's calling:** the caller's name is spoken in your buds ("Call from Mum, on WhatsApp"; unsaved numbers are "Unknown caller"). For phone calls this needs call log and contacts access – the app asks under *Finish setup*.
 - **Touch & hold ends calls:** during a call the buds' touch & hold switches to ending the call, and goes back to your own setting (e.g. Volume) afterwards.
 - **Tells you when gestures stop working** ("Head gestures paused" / "…are back"), e.g. when the buds' motion sensor stops.
 - **Calibrate** once per pair (Head gestures → Fit) so the app knows how the buds sit in your ears.
