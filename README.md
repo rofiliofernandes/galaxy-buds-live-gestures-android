@@ -47,7 +47,7 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 
 ## Install
 
-1. Download `BudsGestures-apk` from the latest run on this repo's **Actions** tab, unzip, copy the APK to the phone and open it (allow installing from this source). Later builds install as updates.
+1. On your phone, download [**GalaxyBuds.apk**](https://github.com/rofiliofernandes/galaxy-buds-live-gestures-android/releases/latest/download/GalaxyBuds.apk) and open it (allow installing from this source). Later releases install as updates.
 2. **Galaxy Wearable must let go of the Buds:** Settings → Apps → *Galaxy Buds Live Manager* (show system apps if needed) → **Disable** (or Force stop). Only one app can use the Buds' settings channel. Re-enable it any time you want Wearable back.
 3. Open **Galaxy Buds**:
    - **Grant permissions** (Bluetooth, phone, notifications).
