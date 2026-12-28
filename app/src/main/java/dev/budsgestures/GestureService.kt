@@ -753,10 +753,8 @@ class GestureService : Service(), BudsLink.Listener {
                 CallState.IN_CALL -> null
                 CallState.IDLE -> when { nod && !playing -> "play"; !nod -> "pause"; else -> null }
             }
-            // Only beep when the gesture would really do something, so stray movements stay quiet
             if (would == null) { AppState.detail("$name detected – nothing to do (test mode)"); return }
-            AppState.log("$name detected – would $would (test mode)")
-            beep(ToneGenerator.TONE_PROP_ACK, 150, AudioManager.STREAM_MUSIC)
+            AppState.log("$name detected – would $would (test mode)")   // no beep: nothing really happened
             return
         }
         val listener = CallNotificationListener.instance

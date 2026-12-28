@@ -28,7 +28,7 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 - **Touch & hold ends calls:** during a call the buds' touch & hold switches to ending the call, and goes back to your own setting (e.g. Volume) afterwards.
 - **Tells you when gestures stop working** ("Head gestures paused" / "…are back"), e.g. when the buds' motion sensor stops.
 - **Calibrate** once per pair (Head gestures → Fit) so the app knows how the buds sit in your ears.
-- **Practice call** lets you try answering and declining without a real call. **Test mode** only beeps and logs.
+- **Practice call** lets you try answering and declining without a real call. **Test mode** (off by default) only logs – calls aren't answered while it's on.
 
 ## Earbud features (like Galaxy Wearable / Galaxy Buds Client)
 
