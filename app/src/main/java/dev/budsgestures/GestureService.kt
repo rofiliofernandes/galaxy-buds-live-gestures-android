@@ -769,7 +769,8 @@ class GestureService : Service(), BudsLink.Listener {
         val wasPlaying = listener.isPlaying()
         val result: String? = when (state) {
             CallState.RINGING -> if (!settings.callGestures) null else if (nod) {
-                lastAnswerMs = SystemClock.elapsedRealtime(); listener.answer()
+                // only wait for the call to connect if Answer was really pressed; otherwise nodding again must work
+                listener.answer().also { if (!it.startsWith("Couldn't")) lastAnswerMs = SystemClock.elapsedRealtime() }
             } else listener.decline()
             CallState.IN_CALL -> null
             CallState.IDLE -> when {
