@@ -236,6 +236,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("singleMusic", true)
         set(v) = p.edit().putBoolean("singleMusic", v).apply()
 
+    /** Pause what's playing after your head has hardly moved for this many minutes (0 = off). */
+    var sleepPauseMinutes: Int
+        get() = p.getInt("sleepPauseMinutes", 15)
+        set(v) = p.edit().putInt("sleepPauseMinutes", v).apply()
+
     /** Pause music when both buds come out of your ears. */
     var pauseOnRemove: Boolean
         get() = p.getBoolean("pauseOnRemove", true)

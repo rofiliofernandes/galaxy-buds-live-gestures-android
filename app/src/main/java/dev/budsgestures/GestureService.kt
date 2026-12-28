@@ -55,6 +55,7 @@ class GestureService : Service(), BudsLink.Listener {
     private val main = Handler(Looper.getMainLooper())
     private val detector = GestureDetector()
     private val doubleTap = DoubleTapDetector()
+    private val sleep = SleepDetector()
     private var tone: ToneGenerator? = null
     private var session: MediaSession? = null
     private var silence: AudioTrack? = null
@@ -413,6 +414,28 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
 
+    // ---------------------------------------------------- falling asleep
+
+    /** When it paused because you seemed asleep; 0 once something plays again. */
+    @Volatile private var asleepSince = 0L
+
+    /** Pause everything once you've hardly moved for a while. */
+    private fun sleepCheck(wearing: Boolean) {
+        val l = CallNotificationListener.instance
+        val playing = l?.isPlaying() == true
+        if (playing) asleepSince = 0L
+        val minutes = settings.sleepPauseMinutes
+        if (l == null || !playing || !wearing || minutes <= 0 || !settings.gesturesOn ||
+            AppState.callState != CallState.IDLE || AppState.practising) { sleep.reset(); return }
+        if (!sleep.asleep(minutes)) return
+        sleep.reset()
+        if (settings.testMode) { AppState.log("You seem asleep – would pause (test mode)"); return }
+        if (l.pausePlaying().isEmpty()) return
+        asleepSince = ms0()
+        AppState.log("You seem asleep (hardly moved for $minutes min) → paused")
+        updateNotification("Paused – you seemed asleep")
+    }
+
     private val healthCheck = object : Runnable {
         override fun run() {
             main.postDelayed(this, 2000)
@@ -431,6 +454,7 @@ class GestureService : Service(), BudsLink.Listener {
             }
             val t = SystemClock.elapsedRealtime()
             wrongBudsCheck(wearing, t)
+            sleepCheck(wearing)
             if (reason == null) {
                 if (saidDown && settings.speakStatus) speaker().say("Head gestures are back")
                 if (saidDown) { AppState.log("Head gestures working again"); updateNotification("Head gestures working") }
@@ -532,6 +556,8 @@ class GestureService : Service(), BudsLink.Listener {
         detector.ignoreAfterTurn = AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
         recordSample(q, g)
+        if (detector.drifting) sleep.reset()
+        else sleep.feed(now(), q[3].toDouble(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble())
         detector.nearMiss?.let { miss ->
             detector.nearMiss = null
             // only while music isn't playing for nods (that's when a nod should do something)
