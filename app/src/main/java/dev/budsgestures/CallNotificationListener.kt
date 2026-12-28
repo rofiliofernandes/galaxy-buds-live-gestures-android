@@ -130,8 +130,8 @@ class CallNotificationListener : NotificationListenerService() {
 
     fun appLabel(pkg: String) = when {
         pkg.contains("whatsapp") -> "WhatsApp"
-        pkg.contains("incallui") || pkg.contains("dialer") || pkg.contains("telecom") -> "Phone"
-        else -> pkg
+        isPhoneApp(pkg) -> "Phone"
+        else -> appName(pkg)
     }
 
     /** Current call state, from notifications plus the phone's own call state. */
@@ -253,9 +253,12 @@ class CallNotificationListener : NotificationListenerService() {
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); return "Pause"
     }
 
-    private fun appLabelForMedia(c: MediaController) = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(c.packageName, 0)).toString()
-    } catch (e: Exception) { c.packageName }
+    private fun appLabelForMedia(c: MediaController) = appName(c.packageName)
+
+    /** The app's name as shown on the phone ("Telegram"), or its package name if that can't be read. */
+    private fun appName(pkg: String) = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) { pkg }
 
     private fun mediaKey(code: Int) {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
