@@ -600,4 +600,18 @@ class LogicTest {
         assertEquals(null, BudsProtocol.parseTap(hex("01 05 01 31 00 3f 70 00 00 2c 13 80 05 01 40 00 01 00 00 da 43 eb 3a e4 e3")))
         assertEquals(null, BudsProtocol.parseTap(hex("01 07 01 31 00 02 a0 00 00 2c 13 e0 05 01 40 00 01 00 00 da 43 eb 3a 1c e3")))
     }
+
+    // ------------------------------------------------------------ saying who's calling
+
+    @Test fun callersAreNamed() {
+        assertEquals("Call from Mum", callAnnouncement("Mum", "Phone"))
+        assertEquals("Call from Mum, on WhatsApp", callAnnouncement("Mum", "WhatsApp"))
+        assertEquals("Unknown caller", callAnnouncement("+91 98765 43210", null))
+        assertEquals("Incoming call, on Telegram", callAnnouncement(" ", "Telegram"))
+    }
+    @Test fun callerComesFromTitleOrText() {
+        assertEquals("Mum", callerFrom("Mum", "Incoming voice call"))
+        assertEquals("Mum", callerFrom("Incoming call", "Mum"))
+        assertEquals(null, callerFrom("Incoming call", "WhatsApp call"))
+    }
 }

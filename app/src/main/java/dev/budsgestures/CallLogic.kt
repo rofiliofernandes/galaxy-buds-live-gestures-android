@@ -62,3 +62,27 @@ fun keyName(code: Int): String = when (code) {
     88 -> "PREVIOUS"
     else -> "key $code"
 }
+
+/** What's said in the buds when a call rings: "Call from Mum, on WhatsApp". */
+fun callAnnouncement(caller: String?, app: String?): String {
+    val who = caller?.takeIf { it.isNotBlank() }
+    val via = if (app == null || app == "Phone") "" else ", on $app"
+    return when {
+        who == null -> "Incoming call$via"
+        isPhoneNumber(who) -> "Unknown caller$via"      // not saved in contacts
+        else -> "Call from $who$via"
+    }
+}
+
+/** A bare phone number (the caller isn't a saved contact). */
+fun isPhoneNumber(s: String) = s.count { it.isDigit() } >= 3 && s.all { it.isDigit() || it in "+-() .\u00a0\u202a\u202c" }
+
+/** The caller from a call notification's title / text (some dialers put "Incoming call" in the title). */
+fun callerFrom(title: CharSequence?, text: CharSequence?): String? {
+    fun generic(s: String) = s.isBlank() || s.contains("incoming", ignoreCase = true) ||
+        s.contains("calling", ignoreCase = true) || s.contains("call", ignoreCase = true) && s.split(" ").size <= 3 && s.lowercase().endsWith("call")
+    val t = title?.toString()?.trim().orEmpty()
+    if (!generic(t)) return t
+    val x = text?.toString()?.trim().orEmpty()
+    return x.takeIf { !generic(it) }
+}

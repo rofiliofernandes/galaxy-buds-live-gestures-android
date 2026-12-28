@@ -101,7 +101,7 @@ class CallNotificationListener : NotificationListenerService() {
                 newRinging = CallButtons(sbn.packageName, answer, decline ?: hangUp, null)
                 @Suppress("DEPRECATION")
                 val person = (x?.getParcelable("android.callPerson") as? android.app.Person)?.name
-                newCaller = CallAnnouncer.callerFrom(person ?: x?.getCharSequence(Notification.EXTRA_TITLE),
+                newCaller = callerFrom(person ?: x?.getCharSequence(Notification.EXTRA_TITLE),
                     x?.getCharSequence(Notification.EXTRA_TEXT))
             }
             else if (hangUp != null || decline != null) newOngoing = CallButtons(sbn.packageName, null, null, hangUp ?: decline)
