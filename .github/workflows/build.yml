@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write   # to publish the release
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,3 +38,13 @@ jobs:
         with:
           name: BudsGestures-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      # Every build of main becomes the latest release, so the APK is on the repo's front page
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk GalaxyBuds.apk
+          gh release create "v0.1.$GITHUB_RUN_NUMBER" GalaxyBuds.apk --target "$GITHUB_SHA" --latest \
+            --title "Galaxy Buds 0.1.$GITHUB_RUN_NUMBER" --generate-notes ||
+            gh release upload "v0.1.$GITHUB_RUN_NUMBER" GalaxyBuds.apk --clobber
