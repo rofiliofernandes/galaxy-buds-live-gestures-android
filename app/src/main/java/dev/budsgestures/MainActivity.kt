@@ -47,7 +47,7 @@ class MainActivity : Activity() {
         // Quick toggles
         root.addView(ui.sectionLabel("Quick settings"))
         root.addView(ui.card(
-            ui.switchRow("Head gestures", "Nod, shake and tilt controls", get = { settings.gesturesOn }) {
+            ui.switchRow("Head gestures", "Nod to answer or play, shake to decline or pause", get = { settings.gesturesOn }) {
                 settings.gesturesOn = it
                 GestureService.instance?.updateSensor()   // off = the buds' sensor stops too (battery)
                 AppState.log(if (it) "Head gestures turned on" else "Head gestures turned off")
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             ui.actionRow("Battery history", staticSub = "Levels over time and how fast each bud drains") { PageActivity.open(this, PageActivity.Page.BATTERY) },
             ui.actionRow("Find my earbuds", staticSub = "Play a sound to find them") { PageActivity.open(this, PageActivity.Page.FIND) },
             ui.actionRow("Touch controls", sub = { "Hold: left ${shortTouch(Buds.touchL)} · right ${shortTouch(Buds.touchR)}" }) { PageActivity.open(this, PageActivity.Page.TOUCH) },
-            ui.actionRow("Head gestures", staticSub = "Answer, decline, hang up and music by moving your head") { PageActivity.open(this, PageActivity.Page.GESTURES) },
+            ui.actionRow("Head gestures", staticSub = "Answer, decline and control music by moving your head") { PageActivity.open(this, PageActivity.Page.GESTURES) },
             ui.actionRow("Advanced", staticSub = "Connect automatically, seamless connection, call path") { PageActivity.open(this, PageActivity.Page.ADVANCED) },
             ui.actionRow("About & system", staticSub = "Firmware, self test, pairing mode, factory reset") { PageActivity.open(this, PageActivity.Page.SYSTEM) },
         ))
