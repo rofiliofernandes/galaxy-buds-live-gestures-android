@@ -614,4 +614,38 @@ class LogicTest {
         assertEquals("Mum", callerFrom("Incoming call", "Mum"))
         assertEquals(null, callerFrom("Incoming call", "WhatsApp call"))
     }
+
+    // ------------------------------------------------------------ falling asleep
+
+    /** Minutes until it says asleep (window 15 min), or null. The readings jitter like the real buds'. */
+    private fun sleepsAfter(minutes: Int, turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 },
+                            skip: (Double) -> Boolean = { false }): Int? {
+        val det = SleepDetector()
+        for (i in 0 until minutes * 60 * 20) {
+            val t = i / 20.0
+            if (skip(t)) continue
+            val j = if (i % 2 == 0) 0.009 else -0.009
+            val q = pose(turn(t) + j, nod(t) - j, 0.0)
+            det.feed(t, q[0], q[1], q[2], q[3])
+            if (i % 40 == 0 && det.asleep(15)) return (t / 60).toInt()
+        }
+        return null
+    }
+
+    @Test fun stillHeadIsAsleep() = assertEquals(15, sleepsAfter(20))
+    @Test fun breathingAndSlowDriftAreStillAsleep() =
+        assertEquals(15, sleepsAfter(20, turn = { it * 0.002 }, nod = { 0.015 * sin(2 * PI * it / 4) }))
+    @Test fun oneShiftInYourSleepIsAllowed() = assertEquals(15, sleepsAfter(20, turn = { ramp(it, 400.0, 1.0, 0.0, 0.5) }))
+    @Test fun movingNowAndThenIsAwake() = assertEquals(null, sleepsAfter(60, turn = { 0.15 * sin(2 * PI * it / 5) * (if (it % 240 < 5) 1 else 0) }))
+    @Test fun movingJustNowIsAwake() {
+        val at = sleepsAfter(30, turn = { ramp(it, 14 * 60.0, 1.0, 0.0, 0.5) })
+        assertEquals(19, at)   // five quiet minutes after that movement
+    }
+    @Test fun missingReadingsAreNotSleep() = assertEquals(null, sleepsAfter(24, skip = { it in 600.0..700.0 }))
+    @Test fun realHeadMovementIsSeen() {
+        // the same real recording over and over: someone awake
+        val det = SleepDetector(); val rows = recording("recording_good.csv"); val len = rows.last()[0] / 1000
+        for (k in 0 until 60) for (r in rows) det.feed(k * len + r[0] / 1000, r[2], r[3], r[4], r[5])
+        assertTrue(!det.asleep(10))
+    }
 }
