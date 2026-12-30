@@ -536,6 +536,7 @@ class GestureService : Service(), BudsLink.Listener {
         }
         if (state != CallState.RINGING) announcer?.stop()
         confirmCall(state)
+        if (state == CallState.IN_CALL) lastAnswerMs = 0L   // answered: a nod can answer the next call straight away
         if (state == CallState.RINGING && lastCallState != CallState.RINGING) { ringLogMs = 0L; ringPeakNod = 0.0; ringPeakShake = 0.0; ringSamples = 0 }
         lastCallState = state
         stopTapCatcher()
