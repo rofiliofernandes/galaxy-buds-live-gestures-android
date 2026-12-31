@@ -165,6 +165,11 @@ class Settings(ctx: Context) {
         get() = p.getString("touchToRestore_${AppState.deviceName}", null)
         set(v) = p.edit().putString("touchToRestore_${AppState.deviceName}", v).apply()
 
+    /** The touch lock left on by an older version has been taken off. */
+    var unlockedOnce: Boolean
+        get() = p.getBoolean("unlockedOnce", false)
+        set(v) = p.edit().putBoolean("unlockedOnce", v).apply()
+
     /** The touch & hold options chosen in this app for a pair ("left,right"), put back
      *  whenever that pair connects (a call could leave them on "Other"). */
     fun touchPref(device: String): Pair<Int, Int>? = p.getString("touchPref_$device", null)?.split(",")

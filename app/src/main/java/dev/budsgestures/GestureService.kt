@@ -688,6 +688,10 @@ class GestureService : Service(), BudsLink.Listener {
 
     /** Put this pair's touch & hold back to what was chosen for it. */
     private fun restoreTouchChoice() {
+        // The buds remember the lock, so a forgotten one left taps dead for good. This version starts unlocked.
+        if (!settings.unlockedOnce) {
+            if (AppState.touchLocked != true || setTouchpadLock(false)) settings.unlockedOnce = true
+        }
         val dev = AppState.deviceName
         val pending = settings.touchToRestore?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
         val want = settings.touchPref(dev) ?: pending ?: return
@@ -749,9 +753,16 @@ class GestureService : Service(), BudsLink.Listener {
      *  phone calls). The buds report taps on their settings channel, which this app reads. */
     /** The buds still report touches while "Lock touch" is on – they must not do anything
      *  (a call was hung up with the touch controls locked). */
+    private var lastLockHint = Long.MIN_VALUE / 2
     private fun touchLocked(what: String): Boolean {
         if (AppState.touchLocked != true) return false
         AppState.detail("$what ignored – touch controls are locked")
+        // otherwise a locked bud just seems broken (31 Dec)
+        if (ms0() - lastLockHint > 600_000) {
+            lastLockHint = ms0()
+            speaker().say("Touch controls are locked")
+            updateNotification("Touch is locked, so taps do nothing. Press Unlock touch.")
+        }
         return true
     }
 
