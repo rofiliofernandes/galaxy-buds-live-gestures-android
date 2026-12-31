@@ -107,7 +107,7 @@ class PracticeCallActivity : Activity() {
         phase = Phase.RINGING
         status.text = "Incoming call…"
         setDots(-1)
-        hint.text = if (gesturesWork) "Nod once to answer\nShake your head once to decline"
+        hint.text = if (gesturesWork) "Nod once to answer\nShake your head (left-right-left) to decline"
                     else "Buds not connected – head gestures won't work.\nYou can still use the buttons."
         GestureService.instance?.startPractice(CallState.RINGING)
         startRinging()
