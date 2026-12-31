@@ -55,7 +55,7 @@ class BatteryWidget : AppWidgetProvider() {
         fun update(ctx: Context, force: Boolean = false) {
             val connected = Buds.connected && GestureService.instance != null
             val sig = listOf(connected, Buds.batteryL, Buds.batteryR, Buds.caseBattery, Buds.anc, Buds.finding,
-                Buds.caseAvailableNow, AppState.deviceName, AppState.touchLocked, playing()).joinToString()
+                Buds.caseAvailableNow, AppState.deviceName, AppState.touchLocked, playing(), if (connected) "" else status(ctx)).joinToString()
             if (!force && sig == lastSignature) return
             lastSignature = sig
 
@@ -77,6 +77,13 @@ class BatteryWidget : AppWidgetProvider() {
             }
         }
 
+        /** "Last connected 5 hours ago". */
+        private fun status(ctx: Context): String {
+            BatteryHistory.init(ctx.filesDir)
+            val at = Settings(ctx).lastConnected(AppState.deviceName) ?: BatteryHistory.last(AppState.deviceName)?.t ?: return "Not connected"
+            return lastConnectedText(System.currentTimeMillis() - at)
+        }
+
         private fun state(ctx: Context, connected: Boolean): State {
             fun cell(pct: Int?, live: Boolean, icon: Int, letter: String?): Cell {
                 val p = pct?.takeIf { it > 0 }
@@ -91,11 +98,7 @@ class BatteryWidget : AppWidgetProvider() {
             BatteryHistory.init(ctx.filesDir)
             val last = BatteryHistory.last(AppState.deviceName)
             val pair = last?.pair?.ifEmpty { null } ?: AppState.deviceName
-            // time in the phone's own 12- or 24-hour style; the date if it was over a day ago
-            val seen = last?.let { "Not connected · " + (
-                if (System.currentTimeMillis() - it.t < 86_400_000L) android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(it.t))
-                else java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it.t))) }
-            return State(false, pair.ifEmpty { "Galaxy Buds" }, seen ?: "Not connected",
+            return State(false, pair.ifEmpty { "Galaxy Buds" }, status(ctx),
                 cell(last?.left, false, R.drawable.ic_bud_left, "L"), cell(last?.right, false, R.drawable.ic_bud_right, "R"),
                 cell(last?.case ?: Settings(ctx).lastCase(pair)?.first, false, R.drawable.ic_case, null), playing())
         }
