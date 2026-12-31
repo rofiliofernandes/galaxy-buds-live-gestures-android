@@ -16,8 +16,8 @@ import kotlin.math.sqrt
  * which keeps nods, shakes and tilts apart (the app's roll/pitch values mix them).
  *
  * Modes:
- *  SINGLE  (call ringing): one quick nod (down & back) or one quick shake (swing each way)
- *  DOUBLE  (music):        two nods / two shakes
+ *  SINGLE: one quick nod (down & back) or a shake (quick, even swings: left-right-left and back)
+ *  DOUBLE: two nods / a longer shake
  *  IN_CALL (during call):  nothing (the "tilt left and hold to hang up" gesture was removed, 23 Dec)
  */
 class GestureDetector(
@@ -35,17 +35,27 @@ class GestureDetector(
         const val SWITCH_PAUSE = 0.4     // s after a gesture before the other one can count
         const val SPIN_SECONDS = 8.0     // the sensor must keep turning for this long (turning round while walking takes a few seconds; the fault lasts minutes)…
         const val SPIN_PER_SECOND = 0.5  // …at least this much (rad) every second, same way
-        const val SLOW_NOD = 1.6            // s: a nod too slow to count alone (0.9 s) still counts…
-        const val SLOW_PAIR = 3.5           // …if you nod again within this long
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
-        const val AFTER_TURN = 2.0          // …and nods don't count for this long after
+        const val AFTER_TURN = 1.0          // …and nods don't count for this long after
         const val AFTER_TURN_TWICE = 0.6    // …or this long when it takes two nods, which looking round doesn't make
         const val PAIR_GAP = 1.0            // s at most between two nods that belong together
         const val PAIR_RATIO = 2.0          // the deeper one at most this much deeper
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
-        const val ZIGZAG_SECONDS = 1.6   // a shake's three swings fit in this
+        const val BACK = 0.35            // a nod is over once this much of its depth is left (walking bobs the head)
+        const val ONE_NOD = 0.38         // s: a single nod is this quick (a glance down lasts longer)…
+        const val DEEPER = 0.4           // …plus this much per rad: the user's own deep nods (0.95 rad) take 0.65 s
+        const val CALM_NOD = 0.6         // × the nod's own depth: bobbing less than this before it is calm
+        const val CALM_CALL = 0.4        // s of calm that will do while a call rings: answering must stay easy
+        const val SLOW_NOD = 1.6         // s: a nod too slow to count alone still answers a call…
+        const val SLOW_PAIR = 3.5        // …if you nod again within this long
+        const val PACE_RATIO = 2.0       // a shake's swings are even: pace and size change at most this much
+        const val SIZE_RATIO = 3.0
+        const val PATH_SECONDS = 3.0     // how much of the head's path is remembered
+        const val SWING_GAP = 0.46       // s at most from the middle of one swing to the middle of the next
+        const val CALM_TURN = 0.3       // rad: turning less than this is calm (walking sways the head a little)
+        const val CALM_SECONDS = 0.8     // a nod on purpose starts from a head that was still this long
         // Head axes in the sensor frame, from the user's measurements, made mutually
         // perpendicular (real head axes are), starting from the cleanest one (turn).
         val TURN_LEFT = norm(doubleArrayOf(-1.0, 0.05, 0.0))
@@ -272,6 +282,9 @@ class GestureDetector(
 
     fun setThresholds(nodT: Double, shakeT: Double) { nod.t = nodT; shake.t = shakeT }
 
+    /** Swings in a row that make a shake: 4 is left-right-left and back to the middle. */
+    @Volatile var shakeSwings = 4
+
 
     /** Feed one orientation sample (x, y, z, w as sent by the buds), t in seconds. */
     // ------------------------------------------------------------ sensor drift
@@ -373,7 +386,8 @@ class GestureDetector(
         // the last ~150 ms instead of between neighbouring samples: jitter cancels out there.
         val moved = rotVec(rel(prevQ!!, q))
         followSteadyTurn(moved, dt)
-        shake.turn(t, dot(moved, upAxis))
+        val own = if (steadyFor > 1.0) DoubleArray(3) { moved[it] - steady[it] * dt } else moved   // without walking round a bend, or drift
+        shake.turn(t, dot(own, upAxis)); nod.turn(t, dot(own, nodAxis))
         history.addLast(t to q)
         while (history.size > 2 && t - history.first().first > SPEED_SPAN) history.removeFirst()
         val (t0, q0) = history.first()
@@ -419,10 +433,16 @@ class GestureDetector(
         tiltNow = dot(r, tiltAxis)
         absTilt = absoluteTilt(q)
 
-        // Three swings back and forth can't be a spinning sensor (that keeps going one way), so this
-        // comes before the spin check, which took hard shaking for the start of a spin.
-        if (mode == Mode.SINGLE && t >= blockedUntil && !(lastGesture == Gesture.SHAKE && t < sameUntil) &&
-            shake.zigzag(t) && shake.strength() * shake.t > nod.strength() * nod.t) return fire(t, Gesture.SHAKE)
+        // A shake can't be a spinning sensor (that keeps going one way), so it comes before the spin
+        // check, which took hard shaking for the start of a spin.
+        if (mode != Mode.IN_CALL) {
+            val swings = shake.rhythm(t)
+            val again = lastGesture == Gesture.SHAKE && t < sameUntil
+            // still shaking after it counted: that's the same shake
+            if (again && swings >= 2) sameUntil = maxOf(sameUntil, t + 0.8)
+            if (swings >= shakeSwings + (if (mode == Mode.DOUBLE) 2 else 0) && !again && t >= blockedUntil &&
+                shake.range(t, 1.2) > nod.range(t, 1.2)) return fire(t, Gesture.SHAKE)
+        }
 
         // A drift that's building up but not confirmed yet: don't trust anything either
         if (spinStarting) driftBlockedUntil = maxOf(driftBlockedUntil, t + 0.5)
@@ -438,21 +458,26 @@ class GestureDetector(
                 // tilt than nod right now). A tilted posture you've been in for a while doesn't
                 // block nods any more – that was stopping most nods.
                 val tilted = abs(tiltNow) > tiltThreshold * 0.8 && abs(tiltNow) > abs(nod.dev)
-                // Music needs two clear, quick gestures: two nods that each go down and come
-                // straight back, or a shake that swings left-right-left (or right-left-right).
-                // Slow posture changes, chewing or looking around don't add up to that.
-                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && nodCount != 0 && (if (nodCount == 2) nod.nodPair(t, lastBigTurn) else if (nodCount?.let { it == 1 } ?: single) nod.quickReturns(t) >= 1 || nod.slowPair(t) else nod.quickReturnsInWindow() >= 2)
-                val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t, offCentre = steadyFor > 2.0) && shake.passedMiddle() else shake.alternatingSwings() >= 3
+                // Looking about, talking or walking dips the head too, so a nod has to start from a calm one.
+                val count = nodCount ?: if (single) 1 else 2
+                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && count != 0 &&
+                    (nod.nods(t, count) ?: if (nodCount == null && single) nod.slowPair(t) else null)?.let { (start, depth) ->
+                        val span = if (nodCount == null) CALM_CALL else CALM_SECONDS
+                        val own = countedAt + 0.35     // a gesture that just counted isn't moving about: nod straight after a shake
+                        // walking round a bend adds a wobble of its own
+                        val bobbing = (if (steadyFor > 1.0) nod.t * 1.1 else depth * CALM_NOD).coerceIn(0.10, maxOf(0.10, nod.t * 1.1))
+                        ((shake.range(start - 0.2, span, own) < CALM_TURN || steadyFor > 2.0) && nod.range(start - 0.2, span, own) < bobbing)
+                            .also { if (!it) nodWatch.why("the head was already moving") }
+                    } == true
                 if (lastGesture == Gesture.NOD && t < sameUntil) nodWatch.why("too soon after the last nod")
                 if (lastGesture == Gesture.SHAKE && t < sameUntil) shakeWatch.why("too soon after the last shake")
                 if (tilted) nodWatch.why("looked like a head tilt")
-                if (nodReady && nod.strength() < shake.strength()) nodWatch.why("more turning than nodding")
-                if (shakeReady && shake.strength() < nod.strength()) shakeWatch.why("more nodding than turning")
+                val mostlyNod = nod.range(t, 0.8, countedAt + 0.35) > shake.range(t, 0.8, countedAt + 0.35)
+                if (nodReady && !mostlyNod) nodWatch.why("more turning than nodding")
                 when {
                     // while turning steadily the leftover turn isn't a shake: a nod only gives way to a real one
-                    nodReady && (nod.strength() >= shake.strength() || (steadyFor > 2.0 && !shakeReady)) ->
+                    nodReady && (mostlyNod || steadyFor > 2.0) ->
                         if (justTurned(t)) { nodWatch.why("right after turning your head"); nod.reset(); null } else fire(t, Gesture.NOD)
-                    shakeReady && shake.strength() >= nod.strength() -> fire(t, Gesture.SHAKE)
                     else -> null
                 }
             }
@@ -460,12 +485,13 @@ class GestureDetector(
     }
 
     private fun fire(t: Double, g: Gesture): Gesture {
-        nod.reset(); shake.reset()
+        nod.reset(); shake.reset(); shake.used(t)
         nodWatch.cancel(); shakeWatch.cancel()
         // The full pause only stops the *same* gesture repeating (a shake's bounce-back being
         // read as a second shake). Switching to the other one – pausing by mistake and nodding
         // straight away to play again – only waits for the head to settle.
         blockedUntil = t + SWITCH_PAUSE
+        countedAt = t
         lastGesture = g; sameUntil = t + cooldown
         return g
     }
@@ -498,7 +524,7 @@ class GestureDetector(
             if (back.isNaN() && abs(d) < axis.t * 0.4) back = t - start
             if (t - start < 1.5) return
             val shape = when {
-                turnsBoth && !(sawPos && sawNeg) -> "only turned one way"
+                turnsBoth -> "not a quick left-right-left-right"
                 !turnsBoth && back.isNaN() -> "head didn't come back (still %.2f)".format(abs(d))
                 !turnsBoth && back > 0.9 -> "came back too slowly (%.1f s)".format(back)
                 else -> null
@@ -512,6 +538,7 @@ class GestureDetector(
     private val shakeWatch = Watch("Shake", shake, true)
 
     private var lastGesture: Gesture? = null
+    private var countedAt = Double.NEGATIVE_INFINITY
     private var sameUntil = 0.0
 
     // ------------------------------------------------------------ quaternion helpers (w, x, y, z)
@@ -557,18 +584,24 @@ class GestureDetector(
     private class Axis(var t: Double) {
         private var dir = 0
         private var excursionStart = 0.0
-        private val beats = ArrayDeque<Pair<Double, Int>>()
-        private val returns = ArrayDeque<Double>()
-        private val slowReturns = ArrayDeque<Double>()
-        private val peaks = ArrayDeque<Pair<Double, Double>>()
-        private val values = ArrayDeque<Pair<Double, Double>>()
-        /** How far the head has really turned (added up, no resting pose involved), for [zigzag]. */
-        private val turned = ArrayDeque<Pair<Double, Double>>()
+        /** How far the head has really turned (added up, no resting pose involved). */
+        private val path = ArrayDeque<Pair<Double, Double>>()
         private var total = 0.0
         fun turn(now: Double, by: Double) {
             total += by
-            turned.addLast(now to total)
-            while (now - turned.first().first > ZIGZAG_SECONDS) turned.removeFirst()
+            path.addLast(now to total)
+            while (now - path.first().first > PATH_SECONDS) path.removeFirst()
+        }
+        /** The head itself came back up, rather than staying down until the resting pose had followed it. */
+        private fun cameBack(from: Double, depth: Double): Boolean {
+            val before = path.lastOrNull { it.first <= from - 0.1 }?.second ?: return true
+            return (total - before) * dir < depth * 0.75 + 0.05
+        }
+        /** How much it moved about during the [span] seconds before [until]. */
+        fun range(until: Double, span: Double, notBefore: Double = Double.NEGATIVE_INFINITY): Double {
+            var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
+            for ((at, v) in path) if (at <= until && at >= until - span && at >= notBefore) { lo = minOf(lo, v); hi = maxOf(hi, v) }
+            return if (hi < lo) 0.0 else hi - lo
         }
         var dev = 0.0
         /** Count returns from either side (when it isn't sure which way is down). */
@@ -579,100 +612,89 @@ class GestureDetector(
             if (abs(dev) > t * 0.4) dipPeak = maxOf(dipPeak, abs(dev))
             if (dev > t && dir != 1) {
                 if (dir == 0) excursionStart = now
-                dir = 1; beats.addLast(now to 1)
+                dir = 1
             } else if (dev < -t && dir != -1) {
                 if (dir == 0) excursionStart = now
-                dir = -1; beats.addLast(now to -1)
-            } else if (abs(dev) < t * 0.4 && dir != 0) {
+                dir = -1
+            } else if (abs(dev) < maxOf(t * 0.4, dipPeak * BACK) && dir != 0) {
                 // Only dips downward are nods. After looking down for a moment the resting pose has
                 // followed the head, so coming back up looks like a quick swing the other way: on
                 // 23 Dec 16 of 29 nods were that (looking down at the phone and up again).
                 val took = now - excursionStart
-                if ((dir == 1 || bothWays) && took <= 0.9) { returns.addLast(now); dips.addLast(Dip(excursionStart, now, dipPeak)) }
+                if ((dir == 1 || bothWays) && took <= 0.9 && cameBack(excursionStart, dipPeak)) dips.addLast(Dip(excursionStart, now, dipPeak))
                 while (dips.isNotEmpty() && now - dips.first().end > window) dips.removeFirst()
+                if ((dir == 1 || bothWays) && took <= SLOW_NOD && cameBack(excursionStart, dipPeak)) slow.addLast(Dip(excursionStart, now, dipPeak))
+                while (slow.isNotEmpty() && now - slow.first().end > SLOW_PAIR) slow.removeFirst()
                 dipPeak = 0.0
-                if ((dir == 1 || bothWays) && took <= SLOW_NOD) slowReturns.addLast(now)
                 dir = 0
             }
-            peaks.addLast(now to abs(dev) / t)
-            values.addLast(now to dev)
-            while (values.isNotEmpty() && now - values.first().first > 1.0) values.removeFirst()
-            while (beats.isNotEmpty() && now - beats.first().first > window) beats.removeFirst()
-            while (returns.isNotEmpty() && now - returns.first() > window) returns.removeFirst()
-            while (slowReturns.isNotEmpty() && now - slowReturns.first() > SLOW_PAIR) slowReturns.removeFirst()
-            while (peaks.isNotEmpty() && now - peaks.first().first > window) peaks.removeFirst()
         }
-
-        fun quickReturnsInWindow() = returns.size
 
         private class Dip(val start: Double, val end: Double, val peak: Double)
         private val dips = ArrayDeque<Dip>()
         private var dipPeak = 0.0
-        /** Two nods on purpose: about as deep as each other, close together, the second just now,
-         *  and facing the same way throughout. Dips while looking about are uneven and scattered. */
-        fun nodPair(now: Double, lastTurn: Double): Boolean {
-            if (dips.size < 2) return false
-            val b = dips[dips.size - 1]; val a = dips[dips.size - 2]
-            return now - b.end < 0.3 && b.start - a.end < PAIR_GAP && maxOf(a.peak, b.peak) < PAIR_RATIO * minOf(a.peak, b.peak) &&
-                lastTurn < a.start
+        /** The last [count] nods, done just now: quick, and if two, about as deep as each other and close
+         *  together. Returns when the first began and how deep, or null. */
+        fun nods(now: Double, count: Int): Pair<Double, Double>? {
+            val b = dips.lastOrNull() ?: return null
+            if (now - b.end > 0.1) return null
+            if (count == 1) return (b.start to b.peak).takeIf { b.end - b.start < ONE_NOD + DEEPER * b.peak }
+            val a = dips.getOrNull(dips.size - 2) ?: return null
+            return (a.start to minOf(a.peak, b.peak)).takeIf { b.start - a.end < PAIR_GAP && maxOf(a.peak, b.peak) < PAIR_RATIO * minOf(a.peak, b.peak) }
         }
         /** Two unhurried nods in a row, the second one just now. */
-        fun slowPair(now: Double) = slowReturns.size >= 2 && now - slowReturns.last() <= 0.5
-        /** Longest run of swings that each go the opposite way to the one before. */
-        fun alternatingSwings(): Int {
-            var best = 0; var run = 0; var last = 0
-            for ((_, d) in beats) { run = if (d == -last) run + 1 else 1; last = d; best = maxOf(best, run) }
-            return best
+        fun slowPair(now: Double): Pair<Double, Double>? {
+            if (slow.size < 2 || now - slow.last().end > 0.1) return null
+            return slow[slow.size - 2].let { it.start to it.peak }
         }
-        /** Three quick swings in a row, each back the other way (left-right-left), wherever the
-         *  middle is. If you're facing a little to one side when you shake, every swing can land on
-         *  the same side of the resting pose: on 31 Dec over a minute of shakes was turned down as
-         *  "only turned one way". Looking aside and back is only two swings. */
-        fun zigzag(now: Double): Boolean = swings().let { it.first.size >= 3 && now - it.second < 0.3 }
+        private val slow = ArrayDeque<Dip>()
 
-        /** Looking hard to one side and back can seem to pass the middle, because the resting pose
-         *  has followed the head. Really passing it takes a swing back that's bigger than the one out. */
-        fun passedMiddle(): Boolean = swings().first.let { l -> l.size > 2 || l.size == 2 && l[1] > l[0] + 0.4 * t }
-
-        /** The size of each swing in the last moments, and when the latest one got furthest. */
-        private fun swings(): Pair<List<Double>, Double> {
-            val size = 0.9 * t
-            val legs = mutableListOf<Double>()
-            var dir = 0; var end = 0.0; var endAt = 0.0   // jitter at the turning point doesn't move the end
-            var hi = Double.NaN; var lo = Double.NaN     // extremes since the last change of direction
-            for ((at, v) in turned) {
-                if (hi.isNaN()) { hi = v; lo = v; continue }
-                when {
-                    dir != 1 && v - lo > size -> { dir = 1; legs += v - lo; hi = v; end = at; endAt = v }
-                    dir != -1 && hi - v > size -> { dir = -1; legs += hi - v; lo = v; end = at; endAt = v }
-                    dir == 1 && v > hi -> { legs[legs.size - 1] += v - hi; hi = v; if (v - endAt > 0.15 * size) { end = at; endAt = v } }
-                    dir == -1 && v < lo -> { legs[legs.size - 1] += lo - v; lo = v; if (endAt - v > 0.15 * size) { end = at; endAt = v } }
-                    dir == 0 -> { hi = maxOf(hi, v); lo = minOf(lo, v) }
-                }
+        /**
+         * How many swings of a shake have just been made: each back the other way, big enough, and
+         * following the one before without a stop. That last part is what sets a shake apart: looking
+         * left, right and back again makes the same swings, but the eyes rest on something in between
+         * (on 31 Dec three swings of any rhythm paused the music about once a minute).
+         */
+        private var usedUntil = 0.0
+        /** These swings have counted; the next shake needs new ones. */
+        fun used(now: Double) { usedUntil = now }
+        fun rhythm(now: Double): Int {
+            val need = 0.9 * t
+            // turning points: (time, value); a swing back has to be [need] big to count
+            val turns = ArrayList<Pair<Double, Double>>()
+            val fresh = path.firstOrNull { it.first >= usedUntil } ?: return 0
+            var dir = 0; var hi = fresh; var lo = fresh
+            for (p in path) {
+                if (p.first < usedUntil) continue
+                if (p.second > hi.second) hi = p
+                if (p.second < lo.second) lo = p
+                if (dir != 1 && p.second - lo.second > need) { turns += lo; dir = 1; hi = p }
+                else if (dir != -1 && hi.second - p.second > need) { turns += hi; dir = -1; lo = p }
             }
-            return legs to end
-        }
-        fun quickReturns(now: Double) = returns.count { now - it <= 0.5 }
-        fun quickBothWays(now: Double, offCentre: Boolean = false): Boolean {
-            val recent = beats.filter { now - it.first <= 1.0 }
-            return (recent.any { it.second > 0 } && recent.any { it.second < 0 }) || (offCentre && bigSwing())
-        }
-        /** Left and right within the last second, when the head isn't back in the middle (while
-         *  walking the resting pose lags a little): a swing of more than twice the threshold
-         *  that goes at least half the threshold past the middle on the other side, and comes
-         *  back – looking to one side and back doesn't go past the middle. */
-        private fun bigSwing(): Boolean {
-            if (values.size < 3) return false
-            val hi = values.maxByOrNull { it.second }!!; val lo = values.minByOrNull { it.second }!!
-            if (hi.second - lo.second < 2.2 * t || hi.second < 0.5 * t && lo.second > -0.5 * t) return false
-            if (hi.second > 0.5 * t && lo.second < -0.5 * t) {
-                // came back from the later extreme by at least the threshold
-                val last = if (hi.first > lo.first) hi else lo
-                return abs(dev - last.second) > t
+            if (dir == 0) return 0
+            turns += if (dir == 1) hi else lo
+            if (now - turns.last().first > 0.25) return 0
+            // when each swing passed its middle
+            val mids = ArrayList<Double>(); val sizes = ArrayList<Double>()
+            var i = 0
+            for (k in 1 until turns.size) {
+                val (from, a) = turns[k - 1]; val (to, b) = turns[k]
+                while (i < path.size && path[i].first < from) i++
+                val half = (a + b) / 2
+                while (i < path.size && path[i].first < to && (path[i].second < half) == (a < half)) i++
+                mids += path[minOf(i, path.size - 1)].first; sizes += abs(b - a)
             }
-            return false
+            var n = 1
+            for (k in mids.size - 1 downTo 1) {
+                val gap = mids[k] - mids[k - 1]
+                if (gap > SWING_GAP) break
+                // even: neither the pace nor the size changes much (the first and last swing are half ones)
+                if (k + 1 < mids.size && (mids[k + 1] - mids[k]).let { maxOf(it, gap) > PACE_RATIO * minOf(it, gap) && k + 1 < mids.size - 1 }) break
+                if (maxOf(sizes[k], sizes[k - 1]) > SIZE_RATIO * minOf(sizes[k], sizes[k - 1]) && k < mids.size - 1) break
+                n++
+            }
+            return n
         }
-        fun strength() = peaks.maxOfOrNull { it.second } ?: 0.0
-        fun reset() { beats.clear(); returns.clear(); slowReturns.clear(); dips.clear(); dipPeak = 0.0; peaks.clear(); values.clear(); turned.clear(); dir = 0 }
+        fun reset() { slow.clear(); dips.clear(); dipPeak = 0.0; dir = 0 }
     }
 }

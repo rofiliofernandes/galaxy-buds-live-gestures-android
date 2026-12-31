@@ -93,8 +93,8 @@ class LogicTest {
         return out
     }
 
-    private fun osc(t0: Double, n: Int, a: Double, per: Double) =
-        { t: Double -> if (t in t0..t0 + n * per) a * sin(2 * PI * (t - t0) / per) else 0.0 }
+    private fun osc(t0: Double, n: Number, a: Double, per: Double) =
+        { t: Double -> if (t in t0..t0 + n.toDouble() * per) a * sin(2 * PI * (t - t0) / per) else 0.0 }
     private fun dip(t0: Double, n: Int, a: Double, per: Double) =
         { t: Double -> if (t in t0..t0 + n * per) a * sin(PI * (t - t0) / per).pow(2) else 0.0 }
     private fun ramp(t: Double, t0: Double, d: Double, a: Double, b: Double) =
@@ -109,7 +109,7 @@ class LogicTest {
     private val SHAKE = GestureDetector.Gesture.SHAKE
 
     @Test fun stillDoesNothing() { for (m in listOf(D, S, C)) assertEquals(emptyList<Any>(), run(10.0, m)) }
-    @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
+    @Test fun doubleShake() = assertEquals(listOf(SHAKE), run(8.0, D, turn = osc(3.0, 2.5, 0.8, 0.6)))
     @Test fun doubleNod() = assertEquals(listOf(NOD), run(8.0, D, nod = dip(3.0, 2, 0.35, 0.5)))
     @Test fun singleNodIgnoredForMusic() = assertEquals(emptyList<Any>(), run(8.0, D, nod = dip(3.0, 1, 0.35, 0.5)))
     @Test fun lookingDownTwiceSlowlyIsNotADoubleNod() = assertEquals(emptyList<Any>(),
@@ -119,7 +119,7 @@ class LogicTest {
     @Test fun lookingAsideIgnored() = assertEquals(emptyList<Any>(), run(10.0, D, turn = { hold(it, 3.0, 6.0, 1.0) }))
 
     @Test fun singleNodAnswers() = assertEquals(listOf(NOD), run(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
-    @Test fun singleShakeDeclines() = assertEquals(listOf(SHAKE), run(8.0, S, turn = osc(3.0, 1, 0.6, 0.7)))
+    @Test fun singleShakeDeclines() = assertEquals(listOf(SHAKE), run(8.0, S, turn = osc(3.0, 1.5, 0.6, 0.7)))
     @Test fun lookingDownAtPhoneDoesNotAnswer() = assertEquals(emptyList<Any>(), run(10.0, S, nod = { hold(it, 3.0, 5.0, 0.6) }))
     @Test fun crossingStreetDoesNotDecline() = assertEquals(emptyList<Any>(), run(10.0, S, turn = { t ->
         when { t < 4.4 -> ramp(t, 3.0, 0.4, 0.0, 1.0); t < 5.8 -> ramp(t, 4.4, 0.5, 1.0, -1.0)
@@ -190,9 +190,9 @@ class LogicTest {
 
     @Test fun otherEarbudShakesWorkWithoutCalibration() {
         val det = GestureDetector()
-        assertEquals(listOf(SHAKE), runOther(det, 8.0, S, turn = osc(3.0, 1, 0.6, 0.7)))
+        assertEquals(listOf(SHAKE), runOther(det, 8.0, S, turn = osc(3.0, 1.5, 0.6, 0.7)))
         assertTrue("noticed the default axes don't fit", det.defaultsDontFit)
-        assertEquals(listOf(SHAKE), runOther(GestureDetector(), 8.0, D, turn = osc(3.0, 2, 0.8, 0.6)))
+        assertEquals(listOf(SHAKE), runOther(GestureDetector(), 8.0, D, turn = osc(3.0, 2.5, 0.8, 0.6)))
         assertEquals(emptyList<Any>(), runOther(GestureDetector(), 10.0, D))
     }
 
@@ -361,7 +361,8 @@ class LogicTest {
     @Test fun goodRecordingIsNotDrift() {
         val (g, drift) = replay(recording("recording_good.csv"), S)
         assertTrue("no drift", !drift)
-        assertTrue("the turn and nods are seen: $g", SHAKE in g && NOD in g)
+        // turning left and back twice, slowly, as calibration asks: that used to count as a shake
+        assertTrue("the nods are seen, looking aside isn't a shake: $g", SHAKE !in g && NOD in g)
     }
 
     @Test fun calibrationLearnsAnyEarbud() {
@@ -415,7 +416,7 @@ class LogicTest {
     @Test fun nodAWhileAfterTurningCounts() = assertEquals(listOf(NOD), around(12.0, S, turn = glance, nod = dip(8.0, 1, 0.35, 0.5)))
     @Test fun nodFacingForwardCounts() = assertEquals(listOf(NOD), around(8.0, S, nod = dip(3.0, 1, 0.35, 0.5)))
     @Test fun nodRightAfterAShakeStillCounts() = assertEquals(listOf(SHAKE, NOD),
-        around(9.0, S, turn = osc(3.0, 1, 0.8, 0.6), nod = dip(4.6, 1, 0.35, 0.5)))
+        around(9.0, S, turn = osc(3.0, 1.5, 0.8, 0.6), nod = dip(5.0, 1, 0.35, 0.5)))
     // ------------------------------------------------------------ slow nods (26 Dec: "so hard to use")
 
     @Test fun oneSlowNodIsJustLookingDown() = assertEquals(emptyList<Any>(), around(9.0, S, nod = dip(3.0, 1, 0.5, 2.2)))
@@ -452,7 +453,7 @@ class LogicTest {
         assertEquals(listOf(NOD), runJittery(12.0, S, turn = { t -> ramp(t, 1.0, 6.0, 0.0, 0.45) }, nod = dip(8.0, 1, 0.35, 0.5)))
 
     @Test fun jitteryShakeAfterSlowTilt() =
-        assertEquals(listOf(SHAKE), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 6.0, 0.0, 0.3) }, turn = osc(8.0, 1, 0.6, 0.7)))
+        assertEquals(listOf(SHAKE), runJittery(12.0, S, tilt = { t -> ramp(t, 1.0, 6.0, 0.0, 0.3) }, turn = osc(8.0, 1.5, 0.6, 0.7)))
 
     @Test fun nodAfterSlowlyLookingDown() =
         assertEquals(listOf(NOD), runJittery(12.0, S, nod = { t -> ramp(t, 1.0, 5.0, 0.0, 0.3) + dip(8.0, 1, 0.35, 0.5)(t) }))
@@ -466,7 +467,7 @@ class LogicTest {
 
     @Test fun nodRightAfterAShakeCounts() =
         // paused by mistake, then nod straight away to play again (used to need ~2 s)
-        assertEquals(listOf(SHAKE, NOD), run(8.0, S, turn = osc(3.0, 1, 0.6, 0.7), nod = dip(3.75, 1, 0.35, 0.5)))
+        assertEquals(listOf(SHAKE, NOD), run(8.0, S, turn = osc(3.0, 1.5, 0.6, 0.7), nod = dip(4.75, 1, 0.35, 0.5)))
 
 
     @Test fun vigorousShakingIsNotSpinning() {
@@ -508,7 +509,7 @@ class LogicTest {
     }
 
     @Test fun shakeWhileWalking() {
-        val sh = osc(0.0, 1, 0.5, 0.6)
+        val sh = osc(0.0, 1.5, 0.5, 0.6)
         val n = walkingTrials { t -> sh(t) to 0.0 }
         println("  shakes caught while walking: $n/10")
         assertTrue("only $n/10 shakes caught while walking", n >= 8)
@@ -527,7 +528,7 @@ class LogicTest {
         }
         println("  $miss")
         assertTrue("glance counted: $out", out.isEmpty())
-        assertTrue("no near miss reported", miss?.startsWith("Shake not counted: only turned one way") == true)
+        assertTrue("no near miss reported", miss?.startsWith("Shake not counted: not a quick left-right-left-right") == true)
     }
 
     // As in the 9 Dec log: walking while the buds report the head turning one way in bursts
@@ -551,7 +552,7 @@ class LogicTest {
     }
 
     @Test fun shakeWhileTurningSteadily() {
-        val sh = osc(0.0, 1, 0.5, 0.6)
+        val sh = osc(0.0, 1.5, 0.5, 0.6)
         val n = (0 until 10).count { k ->
             val g0 = 7.0 + k * 0.29
             runTurning(14.0, { bursts(it, 1.0) }, { t -> walkTurn(t) + sh(t - g0) }, ::walkNod).contains(SHAKE)
@@ -717,7 +718,7 @@ class LogicTest {
             fun dip(x: Double, s: Double, p: Double, a: Double) = if (x in s..s + p) a * sin(PI * (x - s) / p).pow(2) else 0.0
             if (music(7.0, turn = sway, nod = { dip(it, 3.0, p1, a1) + dip(it, 3.0 + p1 + gap, p2, a2) + bob(it) }) == listOf(GestureDetector.Gesture.NOD)) nodsOk++
             val per = u(0.45, 0.85); val amp = u(0.5, 1.1) * (if (r.nextBoolean()) 1 else -1); val off = u(-0.5, 0.5)
-            val shaken = music(7.0, turn = { sway(it) + off * amp.let { _ -> ramp(it, 0.5, 0.8, 0.0, 9.0) } + (if (it in 3.0..3.0 + 1.5 * per) amp * sin(2 * PI * (it - 3.0) / per) else 0.0) }, nod = bob)
+            val shaken = music(7.0, turn = { sway(it) + off * amp.let { _ -> ramp(it, 0.5, 0.8, 0.0, 1.0) } + (if (it in 3.0..3.0 + 1.5 * per) amp * sin(2 * PI * (it - 3.0) / per) else 0.0) }, nod = bob)
             if (shaken.count { it == GestureDetector.Gesture.SHAKE } == 1 && shaken.none { it == GestureDetector.Gesture.NOD }) shakesOk++
         }
         println("  natural gestures caught: nod pairs $nodsOk/300, shakes $shakesOk/300")
