@@ -307,6 +307,11 @@ class Settings(ctx: Context) {
         val LEVEL_NAMES = listOf("Least", "Less", "Normal", "More", "Most")
         val NOD_LEVELS = listOf(0.32, 0.25, 0.18, 0.15, 0.13)
         val SHAKE_LEVELS = listOf(0.65, 0.50, 0.35, 0.30, 0.25)
+        /** Quick swings in a row that make a shake (4 = left-right-left and back). */
+        val SHAKE_SWINGS = listOf(5, 4, 4, 4, 3)
+        val SHAKE_HELP = listOf("a big shake, left and right twice", "a big, quick left-right-left", "a quick left-right-left",
+            "a smaller left-right-left", "even a short left-right – may pause by accident")
+        val NOD_HELP = listOf("a deep nod", "a clear nod", "a normal nod", "a small nod", "a tiny nod – may count by accident")
     }
 }
 

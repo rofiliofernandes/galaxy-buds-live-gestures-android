@@ -182,6 +182,7 @@ class GestureService : Service(), BudsLink.Listener {
     fun applySettings() {
         val (n, s) = settings.thresholds()
         detector.setThresholds(n, s)
+        detector.shakeSwings = Settings.SHAKE_SWINGS[settings.shakeLevel.coerceIn(0, 4)]
         if (::link.isInitialized) updateSensor()
         axesFor = AppState.deviceName
         detector.setHeadAxes(settings.headAxes(axesFor))
@@ -781,7 +782,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (AppState.touchLocked != true) return false
         AppState.detail("$what ignored – touch controls are locked")
         // otherwise a locked bud just seems broken (31 Dec)
-        if (ms0() - lastLockHint > 600_000) {
+        if (AppState.callState == CallState.IDLE && ms0() - lastLockHint > 600_000) {   // never talk over a call
             lastLockHint = ms0()
             speaker().say("Touch controls are locked")
             updateNotification("Touch is locked, so taps do nothing. Press Unlock touch.")

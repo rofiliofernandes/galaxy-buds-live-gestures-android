@@ -202,12 +202,12 @@ class PageActivity : Activity() {
             ui.segmented("Nod", "How small a nod still counts – less sensitive means fewer accidental nods",
                 Settings.LEVEL_NAMES, get = { settings.nodLevel }) {
                 settings.nodLevel = it; GestureService.instance?.applySettings()
-                ui.toast("Nod: ${Settings.LEVEL_NAMES[it]} – needs %.2f".format(Settings.NOD_LEVELS[it]))
+                ui.toast("${Settings.LEVEL_NAMES[it]}: needs ${Settings.NOD_HELP[it]}")
             },
             ui.segmented("Shake", "How small a shake still counts – less sensitive means fewer accidental pauses",
                 Settings.LEVEL_NAMES, get = { settings.shakeLevel }) {
                 settings.shakeLevel = it; GestureService.instance?.applySettings()
-                ui.toast("Shake: ${Settings.LEVEL_NAMES[it]} – needs %.2f".format(Settings.SHAKE_LEVELS[it]))
+                ui.toast("${Settings.LEVEL_NAMES[it]}: needs ${Settings.SHAKE_HELP[it]}")
             },
         ))
         root.addView(ui.note("Walking about or moving a lot? Choose Less or Least. The log's \"needs\" numbers show the current setting."))
@@ -266,7 +266,7 @@ class PageActivity : Activity() {
                 get = { settings.sayMusic }) { settings.sayMusic = it },
             ui.segmented("To play, nod", "Twice keeps music from starting by itself while you move about", listOf("Once", "Twice"),
                 get = { if (settings.nodTwice) 1 else 0 }) { settings.nodTwice = it == 1 },
-            ui.segmented("To pause, shake", null, listOf("Once", "Twice"),
+            ui.segmented("To pause, shake", "Quickly, like saying no: left-right-left", listOf("Once", "Twice"),
                 get = { if (settings.singleMusic) 0 else 1 }) { settings.singleMusic = it == 0 },
         ))
         root.addView(ui.sectionLabel("Practice"))
