@@ -252,8 +252,6 @@ class PageActivity : Activity() {
                 GestureService.instance?.updateSensor()   // off = the buds' sensor stops too (battery)
             },
             ui.switchRow("Ringing call", "Nod once to answer · shake once to decline", get = { settings.callGestures }) { settings.callGestures = it },
-            ui.switchRow("Tell me when gestures stop", "Says \"Head gestures paused\" in your buds if they stop working, and when they're back",
-                get = { settings.speakStatus }) { settings.speakStatus = it },
             ui.switchRow("Say who's calling", "Announces the caller in your buds – phone and WhatsApp calls",
                 get = { settings.announceCalls }) { settings.announceCalls = it; if (it) askCallerPermissions() },
             ui.actionRow("Names for phone calls", sub = {

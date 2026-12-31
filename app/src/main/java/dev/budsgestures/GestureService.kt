@@ -390,7 +390,6 @@ class GestureService : Service(), BudsLink.Listener {
 
     private var downSince = 0L
     private var saidDown = false
-    private var lastSaidDownMs = 0L
     // ---------------------------------------------------- low battery
     //
     // A worn bud can switch off with 20–30 % still showing (0BAE's right bud on 13 Dec went
@@ -459,7 +458,6 @@ class GestureService : Service(), BudsLink.Listener {
             wrongBudsCheck(wearing, t)
             sleepCheck(wearing)
             if (reason == null) {
-                if (saidDown && settings.speakStatus && asleepSince == 0L) speaker().say("Head gestures are back")
                 if (saidDown) { AppState.log("Head gestures working again"); updateNotification("Head gestures working") }
                 downSince = 0; saidDown = false
                 // a call ended while the buds were away: put touch & hold back now
@@ -471,10 +469,6 @@ class GestureService : Service(), BudsLink.Listener {
                 saidDown = true
                 AppState.log("Head gestures not working – $reason")
                 updateNotification("Head gestures not working – $reason")
-                if (settings.speakStatus && asleepSince == 0L && t - lastSaidDownMs > 180_000) {
-                    lastSaidDownMs = t
-                    speaker().say("Head gestures paused")
-                }
             }
         }
     }

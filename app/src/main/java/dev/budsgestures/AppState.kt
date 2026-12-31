@@ -155,11 +155,6 @@ class Settings(ctx: Context) {
 
     fun setLastCase(device: String, value: Int, at: Long) = p.edit().putString("case_$device", "$value,$at").apply()
 
-    /** Say in the buds when head gestures stop / start working again. */
-    var speakStatus: Boolean
-        get() = p.getBoolean("speakStatus", true)
-        set(v) = p.edit().putBoolean("speakStatus", v).apply()
-
     /** During calls, switch touch & hold to "Other" so holding ends (or declines) the call. */
     /** Double tap during a call (WhatsApp or phone) ends it. */
     var doubleTapEnds: Boolean
