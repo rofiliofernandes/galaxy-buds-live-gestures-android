@@ -419,7 +419,11 @@ class GestureService : Service(), BudsLink.Listener {
     fun onPlaybackChanged() {
         val l = CallNotificationListener.instance
         val playing = l?.isPlaying() == true
-        if (playing != musicPlaying) { musicPlaying = playing; lastPlayChange = ms0() }
+        if (playing != musicPlaying) {
+            val first = lastPlayChange < tapActedMs     // our own tap taking effect, not something undoing it
+            musicPlaying = playing; lastPlayChange = ms0()
+            if (!first && undoneByLatePress(playing)) return
+        }
         val on = l?.playingOrLoading() ?: return
         if (ms0() - lastByYou < 3000 && on == youWanted) {   // you did this: say it this instant
             main.removeCallbacks(sayMusicState); settlingTo = null
@@ -808,8 +812,24 @@ class GestureService : Service(), BudsLink.Listener {
             if (lastPlayChange >= tapped || AppState.callState != CallState.IDLE || l.isPlaying() != was) return@postDelayed
             if (!was && (!l.hasPlayers() || l.playingOrLoading())) return@postDelayed
             lastByYou = ms0()
+            tapWants = !was; tapActedMs = ms0()
             AppState.log("Tap ($side) → ${if (was) l.pause() else l.play()}")
-        }, 1000)
+        }, 350)
+    }
+
+    // If the buds' own press turns up after all, just behind ours, it undoes the tap: do it again.
+    private var tapWants: Boolean? = null
+    private var tapActedMs = 0L
+    private fun undoneByLatePress(playing: Boolean): Boolean {
+        val want = tapWants ?: return false
+        if (ms0() - tapActedMs > 1500) { tapWants = null; return false }
+        if (playing == want || lastPlayChange < tapActedMs) return false
+        tapWants = null
+        val l = CallNotificationListener.instance ?: return false
+        AppState.detail("The buds' own press came late and undid the tap – putting it right")
+        lastByYou = ms0(); youWanted = want
+        if (want) l.play() else l.pause()
+        return true
     }
 
     /** Single tap in YouTube Shorts / Instagram Reels: the buds' play/pause press doesn't reach
@@ -842,6 +862,7 @@ class GestureService : Service(), BudsLink.Listener {
         val nod = g == GestureDetector.Gesture.NOD
         val name = (if (twice) "Double " else "") + (if (nod) "nod" else "shake")
         val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+        tapWants = null
         if (!wearing && !practice) { AppState.log("$name ignored – buds not in your ears"); return }
         if (practice) {
             if (state == CallState.RINGING) {
@@ -902,7 +923,7 @@ class GestureService : Service(), BudsLink.Listener {
                 fun check() {
                     val ms = SystemClock.elapsedRealtime() - started
                     if (listener.isPlaying() == nod) AppState.detail("Music ${if (nod) "started" else "stopped"} after $ms ms")
-                    else if (ms < 1500 || (retried && ms < 3000)) main.postDelayed({ check() }, 50)
+                    else if (ms < (if (nod) 1500 else 500) || (retried && ms < 2500)) main.postDelayed({ check() }, 50)
                     else if (!nod && !retried) {
                         retried = true
                         AppState.detail("Still playing – pressing pause like a headset button")
