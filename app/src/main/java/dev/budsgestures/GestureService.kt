@@ -760,7 +760,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (touchLocked("$what ($side)")) return
         AppState.detail("$what ($side)")
         val state = AppState.callState
-        if (count == 1 && state == CallState.IDLE) tapForShortVideo()
+        if (count == 1 && state == CallState.IDLE) { tapForShortVideo(); tapForMusic(side) }
         if (count != 2 || state == CallState.IDLE || !settings.doubleTapEnds) return
         val ringing = state == CallState.RINGING
         if (settings.testMode) { AppState.log("Double tap ($side) – would ${if (ringing) "decline" else "hang up"} (test mode)"); return }
@@ -768,6 +768,23 @@ class GestureService : Service(), BudsLink.Listener {
         val res = (if (ringing) l?.decline() else l?.hangUp()) ?: "Couldn't end the call (notification access off)"
         AppState.log("Double tap ($side) → $res")
         updateNotification(res)
+    }
+
+    /** A tap pauses or plays. The buds normally press play/pause themselves; when that doesn't
+     *  reach the player, do it here. */
+    private fun tapForMusic(side: String) {
+        val tapped = ms0()
+        lastByYou = tapped
+        if (settings.testMode || ScreenTapService.instance?.shortVideoAppInFront() != null) return
+        if (lastPlayChange != 0L && tapped - lastPlayChange < 1000) return      // the buds' own press got there first
+        val was = musicPlaying
+        main.postDelayed({
+            val l = CallNotificationListener.instance ?: return@postDelayed
+            if (lastPlayChange >= tapped || AppState.callState != CallState.IDLE || l.isPlaying() != was) return@postDelayed
+            if (!was && (!l.hasPlayers() || l.playingOrLoading())) return@postDelayed
+            lastByYou = ms0()
+            AppState.log("Tap ($side) → ${if (was) l.pause() else l.play()}")
+        }, 1000)
     }
 
     /** Single tap in YouTube Shorts / Instagram Reels: the buds' play/pause press doesn't reach
