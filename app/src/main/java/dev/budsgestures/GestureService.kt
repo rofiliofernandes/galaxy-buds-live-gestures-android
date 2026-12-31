@@ -121,7 +121,12 @@ class GestureService : Service(), BudsLink.Listener {
     private var budsReady = false
 
     /** Keeps the widget current, and shows the connect pop-up once battery levels arrive. */
+    private var wasConnected = false
+    private var lastSeenTick = 0L
     private val widgetUpdater: () -> Unit = {
+        // the moment they went, for "Last connected … ago"
+        if (wasConnected && !Buds.connected) settings.connectedNow(AppState.deviceName)
+        wasConnected = Buds.connected
         BatteryWidget.update(this)
         val ready = Buds.connected && Buds.batteryL >= 0
         // Once per connection: the settings channel can drop and come back many times (Samsung's own
@@ -514,6 +519,11 @@ class GestureService : Service(), BudsLink.Listener {
             }
             val t = SystemClock.elapsedRealtime()
             newConnectionCheck(t)
+            if (t - lastSeenTick >= 20_000) {
+                lastSeenTick = t
+                if (Buds.connected) settings.connectedNow(AppState.deviceName)   // in case the app is stopped before they go
+                else BatteryWidget.update(this@GestureService)                    // redraws only when the words change
+            }
             wrongBudsCheck(wearing, t)
             onPlaybackChanged()   // in case a player didn't say so
             sleepCheck(wearing)

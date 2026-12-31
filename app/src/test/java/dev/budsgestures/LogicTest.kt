@@ -735,4 +735,11 @@ class LogicTest {
         assertEquals(WidgetSize.SMALL, WidgetSize.of(20, 20))
         for (w in 40..450 step 5) for (h in 40..700 step 5) WidgetSize.of(w, h).let { assertTrue("$w x $h", it.w <= w && it.h <= h) }
     }
+
+    @Test fun lastConnectedInWords() {
+        val min = 60_000L; val h = 60 * min
+        for ((ms, words) in listOf(-5 * min to "just now", 30_000L to "just now", min to "1 min ago", 59 * min to "59 min ago", h to "1 hour ago",
+            5 * h + 40 * min to "5 hours ago", 23 * h + 59 * min to "23 hours ago", 24 * h to "1 day ago", 72 * h to "3 days ago"))
+            assertEquals("Last connected $words", lastConnectedText(ms))
+    }
 }

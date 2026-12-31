@@ -16,3 +16,15 @@ enum class WidgetSize(val w: Int, val h: Int) {
             entries.filter { it.w <= width && it.h <= height }.maxByOrNull { it.w * it.h } ?: SMALL
     }
 }
+
+/** How long ago the buds were connected, in words. */
+fun lastConnectedText(msAgo: Long): String {
+    fun n(k: Long, unit: String) = "Last connected $k $unit${if (k == 1L) "" else "s"} ago"
+    val min = msAgo / 60_000
+    return when {
+        min < 1 -> "Last connected just now"
+        min < 60 -> "Last connected $min min ago"
+        min < 24 * 60 -> n(min / 60, "hour")
+        else -> n(min / (24 * 60), "day")
+    }
+}

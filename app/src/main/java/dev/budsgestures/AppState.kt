@@ -165,6 +165,11 @@ class Settings(ctx: Context) {
         get() = p.getString("touchToRestore_${AppState.deviceName}", null)
         set(v) = p.edit().putString("touchToRestore_${AppState.deviceName}", v).apply()
 
+    /** When this pair was last connected (ms since 1970), or null if it isn't known. */
+    fun lastConnected(pair: String): Long? =
+        p.getLong("lastConnectedAt", 0L).takeIf { it > 0 && (pair.isEmpty() || p.getString("lastConnectedPair", "") == pair) }
+    fun connectedNow(pair: String) = p.edit().putLong("lastConnectedAt", System.currentTimeMillis()).putString("lastConnectedPair", pair).apply()
+
     /** The touch lock left on by an older version has been taken off. */
     var unlockedOnce: Boolean
         get() = p.getBoolean("unlockedOnce", false)
