@@ -256,13 +256,15 @@ class PageActivity : Activity() {
                 if (callerPermissionsMissing().isEmpty()) "On – saved contacts are said by name"
                 else "Tap to allow call log and contacts – otherwise phone calls are just \"Incoming call\""
             }) { askCallerPermissions() },
-            ui.switchRow("Music", "Nod to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
+            ui.switchRow("Music", "Nod twice to play · shake to pause", get = { settings.mediaGestures }) { settings.mediaGestures = it },
             ui.segmented("Pause when I fall asleep", "Pauses music and videos once your head has hardly moved for this long",
                 listOf("Off", "10 min", "15 min", "30 min"),
                 get = { listOf(0, 10, 15, 30).indexOf(settings.sleepPauseMinutes).coerceAtLeast(0) }) {
                 settings.sleepPauseMinutes = listOf(0, 10, 15, 30)[it]
             },
-            ui.segmented("For music, nod or shake", null, listOf("Once", "Twice"),
+            ui.segmented("To play, nod", "Twice keeps music from starting by itself while you move about", listOf("Once", "Twice"),
+                get = { if (settings.nodTwice) 1 else 0 }) { settings.nodTwice = it == 1 },
+            ui.segmented("To pause, shake", null, listOf("Once", "Twice"),
                 get = { if (settings.singleMusic) 0 else 1 }) { settings.singleMusic = it == 0 },
         ))
         root.addView(ui.sectionLabel("Practice"))

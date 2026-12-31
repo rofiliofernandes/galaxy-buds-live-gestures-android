@@ -221,7 +221,12 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("startOnBoot", false)
         set(v) = p.edit().putBoolean("startOnBoot", v).apply()
 
-    /** Music: one nod / shake (true, easier on the neck) or two (fewer accidents). */
+    /** Starting music takes two nods (no accidental starts) rather than one. */
+    var nodTwice: Boolean
+        get() = p.getBoolean("nodTwice", true)
+        set(v) = p.edit().putBoolean("nodTwice", v).apply()
+
+    /** Pausing music: one shake (true) or two. */
     var singleMusic: Boolean
         get() = p.getBoolean("singleMusic", true)
         set(v) = p.edit().putBoolean("singleMusic", v).apply()

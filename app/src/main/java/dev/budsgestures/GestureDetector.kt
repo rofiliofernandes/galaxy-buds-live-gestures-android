@@ -151,6 +151,9 @@ class GestureDetector(
     var builtInFit = 1.0
         private set
 
+    /** How many nods count as one gesture: 1, 2, 0 = ignore nods, or null to go by the mode. */
+    @Volatile var nodCount: Int? = null
+
     private val nod = Axis(nodThreshold)
     private val shake = Axis(shakeThreshold)
     private var lastT = Double.NaN
@@ -435,7 +438,7 @@ class GestureDetector(
                 // Music needs two clear, quick gestures: two nods that each go down and come
                 // straight back, or a shake that swings left-right-left (or right-left-right).
                 // Slow posture changes, chewing or looking around don't add up to that.
-                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && (if (single) nod.quickReturns(t) >= 1 || nod.slowPair(t) else nod.quickReturnsInWindow() >= 2)
+                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && nodCount != 0 && (if (nodCount?.let { it == 1 } ?: single) nod.quickReturns(t) >= 1 || nod.slowPair(t) else nod.quickReturnsInWindow() >= 2)
                 val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t, offCentre = steadyFor > 2.0) && shake.passedMiddle() else shake.alternatingSwings() >= 3
                 if (lastGesture == Gesture.NOD && t < sameUntil) nodWatch.why("too soon after the last nod")
                 if (lastGesture == Gesture.SHAKE && t < sameUntil) shakeWatch.why("too soon after the last shake")

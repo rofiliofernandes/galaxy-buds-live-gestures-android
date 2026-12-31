@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         // Quick toggles
         root.addView(ui.sectionLabel("Quick settings"))
         root.addView(ui.card(
-            ui.switchRow("Head gestures", "Nod to answer or play, shake to decline or pause", get = { settings.gesturesOn }) {
+            ui.switchRow("Head gestures", "Nod to answer, shake to decline or pause, nod twice to play", get = { settings.gesturesOn }) {
                 settings.gesturesOn = it
                 GestureService.instance?.updateSensor()   // off = the buds' sensor stops too (battery)
                 AppState.log(if (it) "Head gestures turned on" else "Head gestures turned off")

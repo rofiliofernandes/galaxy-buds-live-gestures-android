@@ -30,7 +30,7 @@ import android.view.KeyEvent
  *  Ringing call : nod once = answer, shake once = decline,
  *                 double tap = answer, touch & hold ("Other" mode) = decline   (for app calls like WhatsApp)
  *  In a call    : double tap = end call (app calls); head gestures do nothing
- *  Music        : nod once = play, shake once = pause (or twice each, in settings)
+ *  Music        : nod twice = play, shake once = pause (once or twice, in settings)
  *
  * Calls from the phone app itself already work with the Buds' built-in controls,
  * so the tap catching is only switched on for calls from other apps.
@@ -546,14 +546,17 @@ class GestureService : Service(), BudsLink.Listener {
         val mode = when (AppState.gestureCallState()) {
             CallState.RINGING -> GestureDetector.Mode.SINGLE
             CallState.IN_CALL -> GestureDetector.Mode.IN_CALL
-            // asleep: one nod could be your head dropping, so it takes two to play again
-            CallState.IDLE -> if (settings.singleMusic && asleepSince == 0L) GestureDetector.Mode.SINGLE else GestureDetector.Mode.DOUBLE
+            CallState.IDLE -> if (settings.singleMusic) GestureDetector.Mode.SINGLE else GestureDetector.Mode.DOUBLE
         }
         if (AppState.deviceName != axesFor) { applySettings(); loggedAxes = false; axesSamples = 0 }   // other pair: its own calibration
         calibrationListener?.let { cl ->
             val n = sqrt(q.sumOf { (it * it).toDouble() })
             cl(doubleArrayOf(q[3] / n, q[0] / n, q[1] / n, q[2] / n))
         }
+        // Starting music takes two nods: one small dip while walking or looking round started it by
+        // itself (31 Dec). Asleep too, when your head drops.
+        detector.nodCount = if (AppState.gestureCallState() != CallState.IDLE || AppState.practising) null
+            else if (settings.nodTwice || asleepSince != 0L) 2 else 1
         detector.ignoreAfterTurn = AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
         recordSample(q, g)
@@ -605,7 +608,8 @@ class GestureService : Service(), BudsLink.Listener {
         if (g != null) {
             AppState.detail("Detected $g (${mode.name.lowercase()}): nod %+.2f turn %+.2f, axes ${detector.axesSource}".format(
                 detector.nodDeviation, detector.shakeDeviation))
-            main.post { onGesture(g, mode) }
+            val twice = if (g == GestureDetector.Gesture.NOD) (detector.nodCount ?: 0) == 2 else mode == GestureDetector.Mode.DOUBLE
+            main.post { onGesture(g, twice) }
         }
     }
 
@@ -755,12 +759,12 @@ class GestureService : Service(), BudsLink.Listener {
 
     // ---------------------------------------------------- head gestures (main thread)
 
-    private fun onGesture(g: GestureDetector.Gesture, mode: GestureDetector.Mode) {
+    private fun onGesture(g: GestureDetector.Gesture, twice: Boolean) {
         val state = AppState.gestureCallState()
         val practice = AppState.practising
 
         val nod = g == GestureDetector.Gesture.NOD
-        val name = (if (mode == GestureDetector.Mode.SINGLE) "" else "Double ") + (if (nod) "nod" else "shake")
+        val name = (if (twice) "Double " else "") + (if (nod) "nod" else "shake")
         val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
         if (!wearing && !practice) { AppState.log("$name ignored – buds not in your ears"); return }
         if (practice) {

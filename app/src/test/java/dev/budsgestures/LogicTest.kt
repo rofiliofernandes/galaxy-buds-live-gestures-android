@@ -666,4 +666,22 @@ class LogicTest {
     @Test fun nodsAreNotShakes() {
         for (n in 1..3) assertTrue(GestureDetector.Gesture.SHAKE !in run(5.0, S, nod = dip(8.0, n, 0.35, 0.5)))
     }
+
+    // ------------------------------------------------------------ two nods to start music
+
+    private fun music(seconds: Double, turn: (Double) -> Double = { 0.0 }, nod: (Double) -> Double = { 0.0 }): List<GestureDetector.Gesture> {
+        val det = GestureDetector(); det.nodCount = 2; det.ignoreAfterTurn = true
+        return (0 until (seconds * 50).toInt()).mapNotNull { i ->
+            val t = i / 50.0; val j = if (i % 2 == 0) 0.009 else -0.009
+            val q = pose(turn(t) + j, nod(t) - j, 0.0); det.feed(t, q[1], q[2], q[3], q[0], S)
+        }
+    }
+    private fun nods(from: Double, n: Int, period: Double): (Double) -> Double =
+        { t -> if (t in from..from + n * period) 0.35 * sin(PI * (t - from) / period).pow(2) else 0.0 }
+
+    @Test fun oneNodDoesNotStartMusic() = assertEquals(emptyList<Any>(), music(20.0, nod = { nods(3.0, 1, 0.5)(it) + nods(9.0, 1, 0.6)(it) }))
+    @Test fun twoNodsStartMusic() {
+        for (p in listOf(0.4, 0.5, 0.6, 0.75)) assertEquals("period $p", listOf(GestureDetector.Gesture.NOD), music(6.0, nod = nods(3.0, 2, p)))
+    }
+    @Test fun oneShakeStillPauses() = assertEquals(listOf(GestureDetector.Gesture.SHAKE), music(6.0, turn = oneSided(2, 0.9, 0.6)))
 }
