@@ -648,4 +648,22 @@ class LogicTest {
         for (k in 0 until 60) for (r in rows) det.feed(k * len + r[0] / 1000, r[2], r[3], r[4], r[5])
         assertTrue(!det.asleep(10))
     }
+
+    // ------------------------------------------------------------ shaking while facing to one side
+
+    /** n swings out to one side only and back, from 0.5 s. */
+    private fun oneSided(n: Int, amp: Double, period: Double): (Double) -> Double =
+        { t -> if (t in 0.5..0.5 + n * period) amp * sin(PI * (t - 0.5) / period).pow(2) else 0.0 }
+
+    @Test fun shakeToOneSideCounts() {
+        for (side in listOf(-1, 1)) for (amp in listOf(0.6, 0.9, 1.2)) for (p in listOf(0.45, 0.6, 0.75))
+            assertEquals("amp $amp period $p", listOf(GestureDetector.Gesture.SHAKE), run(4.0, S, turn = oneSided(2, side * amp, p)).distinct())
+    }
+    @Test fun lookingAsideAndBackIsNotAShake() {
+        for (amp in listOf(-1.2, -0.7, 0.7, 1.2)) for (p in listOf(0.6, 1.0, 1.6))
+            assertEquals("amp $amp period $p", emptyList<Any>(), run(5.0, S, turn = oneSided(1, amp, p)))
+    }
+    @Test fun nodsAreNotShakes() {
+        for (n in 1..3) assertTrue(GestureDetector.Gesture.SHAKE !in run(5.0, S, nod = dip(8.0, n, 0.35, 0.5)))
+    }
 }
