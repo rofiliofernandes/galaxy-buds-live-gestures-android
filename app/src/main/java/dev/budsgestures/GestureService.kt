@@ -45,6 +45,9 @@ class GestureService : Service(), BudsLink.Listener {
         @Volatile var instance: GestureService? = null
             private set
 
+        /** The connect pop-up is still to be shown for this Bluetooth connection. */
+        @Volatile var popupDue = false
+
         fun start(ctx: Context) = ctx.startForegroundService(Intent(ctx, GestureService::class.java))
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, GestureService::class.java))
     }
@@ -78,6 +81,7 @@ class GestureService : Service(), BudsLink.Listener {
         else registerReceiver(volumeReceiver, vf)
         startForeground(NOTIF_ID, buildNotification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         applySettings()
+        if (!BudsConnectReceiver.budsConnectedNow(this)) popupDue = true   // started before the buds connected
         link = BudsLink(this, this)
         link.start()
         AppState.serviceRunning = true
@@ -119,7 +123,9 @@ class GestureService : Service(), BudsLink.Listener {
     private val widgetUpdater: () -> Unit = {
         BatteryWidget.update(this)
         val ready = Buds.connected && Buds.batteryL >= 0
-        if (ready && !budsReady && settings.connectPopup) ConnectPopup.show(this)
+        // Once per connection: the settings channel can drop and come back many times (Samsung's own
+        // app takes it) while the buds stay connected, and each time showed the pop-up again (31 Dec).
+        if (ready && !budsReady && popupDue) { popupDue = false; if (settings.connectPopup) ConnectPopup.show(this) }
         if (ready != budsReady) { wasWorn = null; pausedApps = emptyList(); main.removeCallbacks(wearCheck); if (ready) main.postDelayed(wearCheck, 1500) }
         budsReady = ready
     }
@@ -438,6 +444,14 @@ class GestureService : Service(), BudsLink.Listener {
         updateNotification("Paused – you seemed asleep. Nod twice to play.")
     }
 
+    /** Buds really gone from Bluetooth for 10 s: the next connection is a new one. */
+    private var budsGoneSince = 0L
+    private fun newConnectionCheck(t: Long) {
+        if (link.budsOnBluetooth) { budsGoneSince = 0L; return }
+        if (budsGoneSince == 0L) budsGoneSince = t
+        else if (t - budsGoneSince >= 10_000) popupDue = true
+    }
+
     private val healthCheck = object : Runnable {
         override fun run() {
             main.postDelayed(this, 2000)
@@ -455,6 +469,7 @@ class GestureService : Service(), BudsLink.Listener {
                 else -> null
             }
             val t = SystemClock.elapsedRealtime()
+            newConnectionCheck(t)
             wrongBudsCheck(wearing, t)
             sleepCheck(wearing)
             if (reason == null) {

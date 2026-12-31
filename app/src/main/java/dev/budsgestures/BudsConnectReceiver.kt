@@ -32,6 +32,7 @@ class BudsConnectReceiver : BroadcastReceiver() {
                 Settings(ctx).userStopped = false     // a fresh connection: Stop was for last time
                 if (!Settings(ctx).autoConnect || GestureService.instance != null) return
                 AppState.detail("$name connected over Bluetooth – starting automatically")
+                GestureService.popupDue = true
                 try { GestureService.start(ctx) } catch (e: Exception) {
                     AppState.log("Couldn't start automatically: ${e.message}")
                     askToStart(ctx)

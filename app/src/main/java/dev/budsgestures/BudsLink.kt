@@ -141,6 +141,10 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
 
     // ------------------------------------------------------------------
 
+    /** Buds connected for music or calls, whatever the settings channel does (true while unknown). */
+    val budsOnBluetooth: Boolean get() = (a2dp == null && headset == null) ||
+        try { connectedBuds() != null } catch (_: Exception) { true }
+
     private fun connectedBuds(): BluetoothDevice? {
         // The music connection can drop while the call connection stays up (seen in a log:
         // the app waited for minutes while the buds were still connected), so check both.
