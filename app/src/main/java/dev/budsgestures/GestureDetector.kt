@@ -39,6 +39,7 @@ class GestureDetector(
         const val SLOW_PAIR = 3.5           // …if you nod again within this long
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
         const val AFTER_TURN = 2.0          // …and nods don't count for this long after
+        const val AFTER_TURN_TWICE = 0.6    // …or this long when it takes two nods, which looking round doesn't make
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
@@ -242,7 +243,7 @@ class GestureDetector(
     /** Set by the service when no call is ringing: answering a call must never be held back. */
     @Volatile var ignoreAfterTurn = false
     private var lastBigTurn = Double.NEGATIVE_INFINITY
-    private fun justTurned(t: Double) = ignoreAfterTurn && t - lastBigTurn < AFTER_TURN
+    private fun justTurned(t: Double) = ignoreAfterTurn && t - lastBigTurn < (if (nodCount == 2) AFTER_TURN_TWICE else AFTER_TURN)
 
     private var settleUntil = 0.0
     @Volatile private var touchPending = false

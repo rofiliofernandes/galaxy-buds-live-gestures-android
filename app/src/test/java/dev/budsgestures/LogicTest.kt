@@ -684,4 +684,25 @@ class LogicTest {
         for (p in listOf(0.4, 0.5, 0.6, 0.75)) assertEquals("period $p", listOf(GestureDetector.Gesture.NOD), music(6.0, nod = nods(3.0, 2, p)))
     }
     @Test fun oneShakeStillPauses() = assertEquals(listOf(GestureDetector.Gesture.SHAKE), music(6.0, turn = oneSided(2, 0.9, 0.6)))
+
+    // ------------------------------------------------------------ no waiting
+
+    @Test fun twoNodsRightAfterTurningYourHead() =
+        assertEquals(listOf(GestureDetector.Gesture.NOD), music(8.0, turn = { ramp(it, 2.0, 0.5, 0.0, 0.6) }, nod = nods(3.5, 2, 0.5)))
+    @Test fun nodsWithAnyGapBetweenThem() {
+        for (gap in listOf(0.0, 0.1, 0.3, 0.6, 0.9)) assertEquals("gap $gap", listOf(GestureDetector.Gesture.NOD),
+            music(8.0, nod = { nods(3.0, 1, 0.45)(it) + nods(3.45 + gap, 1, 0.45)(it) }))
+    }
+    @Test fun lookingRoundForAnHourStartsNothing() {
+        val r = java.util.Random(3)
+        // random looks to either side and dips of the head, every 1.5 to 5 s
+        val looks = ArrayList<Triple<Double, Double, Double>>(); val dips = ArrayList<Triple<Double, Double, Double>>()
+        var t = 2.0; while (t < 3600) { looks += Triple(t, (r.nextDouble() - 0.5) * 2.4, 0.6 + r.nextDouble()); t += 1.5 + r.nextDouble() * 3.5 }
+        t = 3.0; while (t < 3600) { dips += Triple(t, 0.1 + r.nextDouble() * 0.3, 0.5 + r.nextDouble()); t += 2.5 + r.nextDouble() * 5 }
+        fun wave(l: List<Triple<Double, Double, Double>>): (Double) -> Double { var i = 0
+            return { x -> while (i < l.size - 1 && x > l[i].first + l[i].third) i++; val (s, a, d) = l[i]; if (x in s..s + d) a * sin(PI * (x - s) / d).pow(2) else 0.0 } }
+        val started = music(3600.0, turn = wave(looks), nod = wave(dips)).count { it == GestureDetector.Gesture.NOD }
+        println("  accidental starts in an hour of looking round: $started")
+        assertTrue("$started", started <= 2)
+    }
 }
