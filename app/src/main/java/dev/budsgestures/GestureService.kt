@@ -85,6 +85,7 @@ class GestureService : Service(), BudsLink.Listener {
         link = BudsLink(this, this)
         link.start()
         AppState.serviceRunning = true
+        speaker()   // get the voice ready now, not at the first gesture
         BudsConnectReceiver.clearAskToStart(this)
         AppState.addListener(widgetUpdater)
         AppState.log("Gesture service started")
@@ -448,7 +449,7 @@ class GestureService : Service(), BudsLink.Listener {
         val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
         // not around calls (the phone pauses music for them), and not when it paused because you fell asleep
         if (!wearing || AppState.callState != CallState.IDLE || ms0() - lastCallMs < 4000 || (!on && asleepSince != 0L)) return@Runnable
-        speaker().say(if (on) "Music started" else "Music paused")
+        speaker().say(if (on) CallAnnouncer.STARTED else CallAnnouncer.PAUSED)
     }
 
     // ---------------------------------------------------- falling asleep

@@ -18,7 +18,37 @@ class CallAnnouncer(ctx: Context) {
     private val tts: TextToSpeech = TextToSpeech(ctx.applicationContext) { status ->
         ready = status == TextToSpeech.SUCCESS
         if (!ready) AppState.log("Can't announce callers – the phone's text-to-speech isn't available")
-        else pending?.let { pending = null; speak(it) }
+        else {
+            pending?.let { pending = null; speak(it) }
+            prepareClips()
+        }
+    }
+
+    // The short music messages are recorded once by the phone's voice and played from the
+    // recording after that, so they come without waiting for the voice to be worked out.
+    private val clipDir = java.io.File(ctx.cacheDir, "voice")
+
+    private fun prepareClips() {
+        try {
+            clipDir.mkdirs()
+            if (tts.voice == null) tts.language = Locale.getDefault()
+            tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) {}
+                override fun onDone(id: String?) {
+                    val i = id?.removePrefix("clip")?.toIntOrNull() ?: return
+                    main.post { try { tts.addSpeech(CLIPS[i], clip(i)) } catch (_: Exception) {} }
+                }
+            })
+            CLIPS.forEachIndexed { i, text -> tts.synthesizeToFile(text, null, clip(i), "clip$i") }
+        } catch (e: Exception) { AppState.detail("Voice clips: ${e.message}") }   // said the normal way instead
+    }
+    private fun clip(i: Int) = java.io.File(clipDir, "clip$i.wav")
+
+    companion object {
+        const val PAUSED = "Music paused"
+        const val STARTED = "Music started"
+        private val CLIPS = listOf(PAUSED, STARTED)
     }
 
     init {
