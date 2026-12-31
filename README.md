@@ -41,7 +41,7 @@ Head gestures and hands-free call controls for **Galaxy Buds Live** on any Andro
 - Wear detection: pause when you take the buds out, resume when you put them back
 - Seamless connection, call path control
 - Firmware info, self test, pairing mode, factory reset
-- Home-screen widget (battery, noise cancelling, Find), quick-settings switches, and a pop-up when the buds connect
+- Home-screen widget that fits any size, from 1×1 up (battery rings, noise cancelling, play / pause, touch lock, Find), quick-settings switches, and a pop-up when the buds connect
 - Starts by itself when the buds connect over Bluetooth
 
 ## Install
