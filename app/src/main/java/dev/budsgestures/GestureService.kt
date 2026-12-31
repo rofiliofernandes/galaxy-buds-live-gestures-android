@@ -422,6 +422,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (playing != musicPlaying) {
             val first = lastPlayChange < tapActedMs     // our own tap taking effect, not something undoing it
             musicPlaying = playing; lastPlayChange = ms0()
+            changeWasOurs = ms0() - pressedMs < 2000 && playing == pressedWant
             if (!first && undoneByLatePress(playing)) return
         }
         val on = l?.playingOrLoading() ?: return
@@ -436,6 +437,10 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
     private var settlingTo: Boolean? = null
+    /** The app's own last press of play or pause, to tell its effect from the buds' own press. */
+    private var pressedMs = Long.MIN_VALUE / 2
+    private var pressedWant = false
+    private var changeWasOurs = false
     /** What your last gesture or tap asked for: playing or paused. */
     private var youWanted = false
 
@@ -802,17 +807,19 @@ class GestureService : Service(), BudsLink.Listener {
      *  reach the player, do it here. */
     private fun tapForMusic(side: String) {
         val tapped = ms0()
+        tapWants = null      // a new tap, not a late echo of the last one
         lastByYou = tapped; youWanted = !musicPlaying
-        if (lastPlayChange != 0L && tapped - lastPlayChange < 1000) youWanted = musicPlaying
+        val budsPressed = lastPlayChange != 0L && !changeWasOurs && tapped - lastPlayChange < 600
+        if (budsPressed) youWanted = musicPlaying
         if (settings.testMode || ScreenTapService.instance?.shortVideoAppInFront() != null) return
-        if (lastPlayChange != 0L && tapped - lastPlayChange < 1000) return      // the buds' own press got there first
+        if (budsPressed) return      // the buds' own press got there first
         val was = musicPlaying
         main.postDelayed({
             val l = CallNotificationListener.instance ?: return@postDelayed
             if (lastPlayChange >= tapped || AppState.callState != CallState.IDLE || l.isPlaying() != was) return@postDelayed
             if (!was && (!l.hasPlayers() || l.playingOrLoading())) return@postDelayed
             lastByYou = ms0()
-            tapWants = !was; tapActedMs = ms0()
+            tapWants = !was; tapActedMs = ms0(); pressedMs = ms0(); pressedWant = !was
             AppState.log("Tap ($side) → ${if (was) l.pause() else l.play()}")
         }, 350)
     }
@@ -822,7 +829,7 @@ class GestureService : Service(), BudsLink.Listener {
     private var tapActedMs = 0L
     private fun undoneByLatePress(playing: Boolean): Boolean {
         val want = tapWants ?: return false
-        if (ms0() - tapActedMs > 1500) { tapWants = null; return false }
+        if (ms0() - tapActedMs > 1000) { tapWants = null; return false }
         if (playing == want || lastPlayChange < tapActedMs) return false
         tapWants = null
         val l = CallNotificationListener.instance ?: return false
@@ -891,7 +898,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (state == CallState.RINGING && SystemClock.elapsedRealtime() - lastAnswerMs < 10_000) {
             AppState.log("$name – already answering, waiting for the call to connect"); return
         }
-        if (state == CallState.IDLE && settings.mediaGestures && listener.isPlaying() != nod) { lastByYou = ms0(); youWanted = nod }
+        if (state == CallState.IDLE && settings.mediaGestures && listener.isPlaying() != nod) { lastByYou = ms0(); youWanted = nod; pressedMs = ms0(); pressedWant = nod }
         val hadPlayers = listener.hasPlayers()
         val wasPlaying = listener.isPlaying()
         val result: String? = when (state) {
