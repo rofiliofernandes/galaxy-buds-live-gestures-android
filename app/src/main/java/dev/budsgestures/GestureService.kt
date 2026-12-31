@@ -408,6 +408,18 @@ class GestureService : Service(), BudsLink.Listener {
         }
     }
 
+    // ---------------------------------------------------- music starting and stopping
+
+    /** Something is playing right now (kept current by the players themselves). */
+    @Volatile private var musicPlaying = false
+    private var lastPlayChange = 0L
+
+    /** A player started or stopped, or the list of players changed (main thread). */
+    fun onPlaybackChanged() {
+        val playing = CallNotificationListener.instance?.isPlaying() == true
+        if (playing != musicPlaying) { musicPlaying = playing; lastPlayChange = ms0() }
+    }
+
     // ---------------------------------------------------- falling asleep
 
     /** When it paused because you seemed asleep; 0 once something plays again. */
@@ -460,6 +472,7 @@ class GestureService : Service(), BudsLink.Listener {
             val t = SystemClock.elapsedRealtime()
             newConnectionCheck(t)
             wrongBudsCheck(wearing, t)
+            onPlaybackChanged()   // in case a player didn't say so
             sleepCheck(wearing)
             if (reason == null) {
                 if (saidDown) { AppState.log("Head gestures working again"); updateNotification("Head gestures working") }
@@ -556,6 +569,7 @@ class GestureService : Service(), BudsLink.Listener {
         // Starting music takes two nods: one small dip while walking or looking round started it by
         // itself (31 Dec). Asleep too, when your head drops.
         detector.nodCount = if (AppState.gestureCallState() != CallState.IDLE || AppState.practising) null
+            else if (musicPlaying) 0      // nothing to start, and a shake's wobble can't get in its way
             else if (settings.nodTwice || asleepSince != 0L) 2 else 1
         detector.ignoreAfterTurn = AppState.gestureCallState() == CallState.IDLE && !AppState.practising
         val g = detector.feed(now(), q[0].toDouble(), q[1].toDouble(), q[2].toDouble(), q[3].toDouble(), mode)
@@ -821,10 +835,16 @@ class GestureService : Service(), BudsLink.Listener {
                 // starting or stopping already says it worked. Log how long that took.
                 if (wasPlaying == nod) { AppState.detail("Nothing was playing – nothing to pause"); return }   // shake with the music already paused
                 val started = SystemClock.elapsedRealtime()
+                var retried = false
                 fun check() {
                     val ms = SystemClock.elapsedRealtime() - started
                     if (listener.isPlaying() == nod) AppState.detail("Music ${if (nod) "started" else "stopped"} after $ms ms")
-                    else if (ms < 1500) main.postDelayed({ check() }, 50)
+                    else if (ms < 1500 || (retried && ms < 3000)) main.postDelayed({ check() }, 50)
+                    else if (!nod && !retried) {
+                        retried = true
+                        AppState.detail("Still playing – pressing pause like a headset button")
+                        listener.pauseKey(); main.postDelayed({ check() }, 50)
+                    }
                     else AppState.log(if (nod) "Nothing started playing" + (if (!hadPlayers) " (open a music or video app first)" else "")
                         else "Still playing")
                 }

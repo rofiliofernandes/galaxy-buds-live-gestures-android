@@ -47,8 +47,8 @@ class CallNotificationListener : NotificationListenerService() {
     @Volatile private var ongoing: CallButtons? = null
     private var lastSeen = ""
 
-    override fun onListenerConnected() { instance = this; refresh(); wakeGestures() }
-    override fun onListenerDisconnected() { if (instance === this) instance = null }
+    override fun onListenerConnected() { instance = this; refresh(); startWatching(); wakeGestures() }
+    override fun onListenerDisconnected() { stopWatching(); if (instance === this) instance = null }
     override fun onNotificationPosted(sbn: StatusBarNotification) { refresh(); wakeGestures() }
 
     /** Android keeps this notification reader running even when the rest of the app was put to
@@ -225,6 +225,51 @@ class CallNotificationListener : NotificationListenerService() {
         .filter { it.packageName in pkgs && it.playbackState?.state == PlaybackState.STATE_PLAYING }
         .forEach { it.transportControls.pause() }
 
+    // Follow the players, to know the moment something starts or stops, whoever did it.
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val watched = mutableListOf<Pair<MediaController, MediaController.Callback>>()
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { watchPlayers() }
+
+    private fun startWatching() {
+        try {
+            (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
+                .addOnActiveSessionsChangedListener(sessionsChanged, ComponentName(this, CallNotificationListener::class.java), main)
+        } catch (e: Exception) { AppState.detail("Can't follow the players: ${e.message}") }
+        watchPlayers()
+    }
+
+    private fun stopWatching() {
+        try { (getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager).removeOnActiveSessionsChangedListener(sessionsChanged) } catch (_: Exception) {}
+        watched.forEach { (c, cb) -> c.unregisterCallback(cb) }
+        watched.clear()
+    }
+
+    private fun watchPlayers() {
+        watched.forEach { (c, cb) -> c.unregisterCallback(cb) }
+        watched.clear()
+        for (c in controllers()) {
+            val cb = object : MediaController.Callback() {
+                override fun onPlaybackStateChanged(state: PlaybackState?) { GestureService.instance?.onPlaybackChanged() }
+            }
+            c.registerCallback(cb, main)
+            watched += c to cb
+        }
+        GestureService.instance?.onPlaybackChanged()
+    }
+
+    /** Playing, or about to (loading, changing song). */
+    fun playingOrLoading(): Boolean = controllers().any {
+        when (it.playbackState?.state) {
+            PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_FAST_FORWARDING,
+            PlaybackState.STATE_REWINDING, PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS,
+            PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM -> true
+            else -> false
+        }
+    }
+
+    /** Pause like a headset button does, for a player that didn't react to being told directly. */
+    fun pauseKey() = mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+
     fun isPlaying(): Boolean = controllers().any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 
     fun play(): String {
@@ -248,8 +293,8 @@ class CallNotificationListener : NotificationListenerService() {
         .map { it.transportControls.play(); appLabelForMedia(it) }
 
     fun pause(): String {
-        val c = controllers().firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-        if (c != null) { c.transportControls.pause(); return "Pause (${appLabelForMedia(c)})" }
+        val playing = controllers().filter { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        if (playing.isNotEmpty()) { playing.forEach { it.transportControls.pause() }; return "Pause (${playing.joinToString { appLabelForMedia(it) }})" }
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); return "Pause"
     }
 
