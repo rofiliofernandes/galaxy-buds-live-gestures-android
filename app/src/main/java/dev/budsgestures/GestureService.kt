@@ -422,6 +422,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (playing != musicPlaying) {
             val first = lastPlayChange < tapActedMs     // our own tap taking effect, not something undoing it
             musicPlaying = playing; lastPlayChange = ms0()
+            BatteryWidget.update(this)     // its play / pause button
             changeWasOurs = ms0() - pressedMs < 2000 && playing == pressedWant
             if (!first && undoneByLatePress(playing)) return
         }

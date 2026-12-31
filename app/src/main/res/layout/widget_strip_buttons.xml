@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:baselineAligned="false" android:background="@drawable/widget_bg" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+<LinearLayout android:orientation="horizontal" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="5" android:id="@+id/widget_values">
+<LinearLayout android:orientation="horizontal" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+<ImageView android:id="@+id/widget_left_icon" android:scaleType="fitCenter" android:src="@drawable/ic_bud_left" android:importantForAccessibility="no" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" />
+<TextView android:id="@+id/widget_left" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7dp" android:autoSizeMaxTextSize="14dp" android:autoSizeStepGranularity="0.5dp" android:text="100%" android:textColor="#FAFAFA" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="5" android:textStyle="bold" android:layout_marginStart="2dp" />
+</LinearLayout>
+<LinearLayout android:orientation="horizontal" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+<ImageView android:id="@+id/widget_right_icon" android:scaleType="fitCenter" android:src="@drawable/ic_bud_right" android:importantForAccessibility="no" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" />
+<TextView android:id="@+id/widget_right" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7dp" android:autoSizeMaxTextSize="14dp" android:autoSizeStepGranularity="0.5dp" android:text="100%" android:textColor="#FAFAFA" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="5" android:textStyle="bold" android:layout_marginStart="2dp" />
+</LinearLayout>
+<LinearLayout android:orientation="horizontal" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+<ImageView android:id="@+id/widget_case_icon" android:scaleType="fitCenter" android:src="@drawable/ic_case" android:importantForAccessibility="no" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" />
+<TextView android:id="@+id/widget_case" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7dp" android:autoSizeMaxTextSize="14dp" android:autoSizeStepGranularity="0.5dp" android:text="59%" android:textColor="#FAFAFA" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="5" android:textStyle="bold" android:layout_marginStart="2dp" />
+</LinearLayout>
+</LinearLayout>
+<LinearLayout android:orientation="horizontal" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="4" android:id="@+id/widget_buttons" android:layout_marginStart="6dp">
+<LinearLayout android:orientation="vertical" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:id="@+id/widget_anc" android:background="@drawable/widget_pill_off" android:padding="7dp" android:contentDescription="ANC">
+<ImageView android:id="@+id/widget_anc_icon" android:scaleType="fitCenter" android:src="@drawable/ic_w_anc" android:importantForAccessibility="no" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+</LinearLayout>
+<LinearLayout android:orientation="vertical" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:id="@+id/widget_play" android:background="@drawable/widget_pill_off" android:padding="7dp" android:contentDescription="Play" android:layout_marginStart="6dp">
+<ImageView android:id="@+id/widget_play_icon" android:scaleType="fitCenter" android:src="@drawable/ic_w_play" android:importantForAccessibility="no" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+</LinearLayout>
+<LinearLayout android:orientation="vertical" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:id="@+id/widget_find" android:background="@drawable/widget_pill_off" android:padding="7dp" android:contentDescription="Find" android:layout_marginStart="6dp">
+<ImageView android:id="@+id/widget_find_icon" android:scaleType="fitCenter" android:src="@drawable/ic_w_find" android:importantForAccessibility="no" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+</LinearLayout>
+</LinearLayout>
+<LinearLayout android:orientation="horizontal" android:baselineAligned="false" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="4" android:id="@+id/widget_connect" android:background="@drawable/widget_pill_on" android:padding="4dp" android:visibility="gone" android:contentDescription="Connect" android:layout_marginStart="6dp">
+<ImageView android:id="@+id/widget_connect_icon" android:scaleType="fitCenter" android:src="@drawable/ic_w_bluetooth" android:importantForAccessibility="no" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" />
+<TextView android:id="@+id/widget_connect_label" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7dp" android:autoSizeMaxTextSize="14dp" android:autoSizeStepGranularity="0.5dp" android:text="Connect" android:textColor="#FAFAFA" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:layout_marginStart="4dp" />
+</LinearLayout>
+</LinearLayout>
