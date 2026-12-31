@@ -723,4 +723,15 @@ class LogicTest {
         println("  natural gestures caught: nod pairs $nodsOk/300, shakes $shakesOk/300")
         assertTrue("$nodsOk $shakesOk", nodsOk >= 285 && shakesOk >= 285)
     }
+
+    // ------------------------------------------------------------ widget
+
+    @Test fun everySpaceHasAWidgetLayout() {
+        assertEquals(WidgetSize.SQUARE, WidgetSize.of(184, 169))   // 2x2 on an S23
+        assertEquals(WidgetSize.STRIP_BUTTONS, WidgetSize.of(360, 75))
+        assertEquals(WidgetSize.WIDE, WidgetSize.of(360, 169))
+        assertEquals(WidgetSize.BIG, WidgetSize.of(360, 350))
+        assertEquals(WidgetSize.SMALL, WidgetSize.of(20, 20))
+        for (w in 40..450 step 5) for (h in 40..700 step 5) WidgetSize.of(w, h).let { assertTrue("$w x $h", it.w <= w && it.h <= h) }
+    }
 }
