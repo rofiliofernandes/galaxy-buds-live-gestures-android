@@ -416,12 +416,23 @@ class GestureService : Service(), BudsLink.Listener {
 
     /** A player started or stopped, or the list of players changed (main thread). */
     fun onPlaybackChanged() {
-        val playing = CallNotificationListener.instance?.isPlaying() == true
+        val l = CallNotificationListener.instance
+        val playing = l?.isPlaying() == true
         if (playing != musicPlaying) { musicPlaying = playing; lastPlayChange = ms0() }
-        // Say it once it has settled: changing song stops and starts for a moment
-        main.removeCallbacks(sayMusicState)
-        main.postDelayed(sayMusicState, if (ms0() - lastByYou < 3000) 300 else 1500)
+        val on = l?.playingOrLoading() ?: return
+        if (ms0() - lastByYou < 3000 && on == youWanted) {   // you did this: say it this instant
+            main.removeCallbacks(sayMusicState); settlingTo = null
+            sayMusicState.run()
+        } else if (on != settlingTo) {
+            // Not you (the phone, the next song): changing song stops and starts for a moment, so let it settle
+            settlingTo = on
+            main.removeCallbacks(sayMusicState)
+            main.postDelayed(sayMusicState, 700)
+        }
     }
+    private var settlingTo: Boolean? = null
+    /** What your last gesture or tap asked for: playing or paused. */
+    private var youWanted = false
 
     /** When you last paused or started it with your head or a tap: that's said straight away. */
     private var lastByYou = Long.MIN_VALUE / 2
@@ -430,7 +441,8 @@ class GestureService : Service(), BudsLink.Listener {
 
     private val sayMusicState = Runnable {
         val on = CallNotificationListener.instance?.playingOrLoading() ?: return@Runnable
-        val before = saidPlaying
+        // your own gesture is always answered, even the very first one
+        val before = saidPlaying ?: if (ms0() - lastByYou < 3000 && on == youWanted) !on else null
         saidPlaying = on
         if (before == null || before == on || !settings.sayMusic) return@Runnable
         val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
@@ -785,7 +797,8 @@ class GestureService : Service(), BudsLink.Listener {
      *  reach the player, do it here. */
     private fun tapForMusic(side: String) {
         val tapped = ms0()
-        lastByYou = tapped
+        lastByYou = tapped; youWanted = !musicPlaying
+        if (lastPlayChange != 0L && tapped - lastPlayChange < 1000) youWanted = musicPlaying
         if (settings.testMode || ScreenTapService.instance?.shortVideoAppInFront() != null) return
         if (lastPlayChange != 0L && tapped - lastPlayChange < 1000) return      // the buds' own press got there first
         val was = musicPlaying
@@ -856,7 +869,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (state == CallState.RINGING && SystemClock.elapsedRealtime() - lastAnswerMs < 10_000) {
             AppState.log("$name – already answering, waiting for the call to connect"); return
         }
-        if (state == CallState.IDLE) lastByYou = ms0()
+        if (state == CallState.IDLE && settings.mediaGestures && listener.isPlaying() != nod) { lastByYou = ms0(); youWanted = nod }
         val hadPlayers = listener.hasPlayers()
         val wasPlaying = listener.isPlaying()
         val result: String? = when (state) {
