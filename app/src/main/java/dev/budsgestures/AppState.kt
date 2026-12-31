@@ -155,15 +155,10 @@ class Settings(ctx: Context) {
 
     fun setLastCase(device: String, value: Int, at: Long) = p.edit().putString("case_$device", "$value,$at").apply()
 
-    /** During calls, switch touch & hold to "Other" so holding ends (or declines) the call. */
     /** Double tap during a call (WhatsApp or phone) ends it. */
     var doubleTapEnds: Boolean
         get() = p.getBoolean("doubleTapEnds", true)
         set(v) = p.edit().putBoolean("doubleTapEnds", v).apply()
-
-    var holdEndsCalls: Boolean
-        get() = p.getBoolean("holdEndsCalls2", false)    // off: double tap ends calls, hold stays for volume
-        set(v) = p.edit().putBoolean("holdEndsCalls2", v).apply()
 
     /** Touch & hold options to put back after a call ("left,right"), or null. */
     var touchToRestore: String?     // per pair, like everything about the buds themselves
