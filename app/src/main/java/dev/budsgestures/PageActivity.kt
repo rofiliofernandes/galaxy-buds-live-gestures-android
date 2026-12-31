@@ -262,6 +262,8 @@ class PageActivity : Activity() {
                 get = { listOf(0, 10, 15, 30).indexOf(settings.sleepPauseMinutes).coerceAtLeast(0) }) {
                 settings.sleepPauseMinutes = listOf(0, 10, 15, 30)[it]
             },
+            ui.switchRow("Say when music pauses or starts", "Says \"Music paused\" or \"Music started\" in your buds",
+                get = { settings.sayMusic }) { settings.sayMusic = it },
             ui.segmented("To play, nod", "Twice keeps music from starting by itself while you move about", listOf("Once", "Twice"),
                 get = { if (settings.nodTwice) 1 else 0 }) { settings.nodTwice = it == 1 },
             ui.segmented("To pause, shake", null, listOf("Once", "Twice"),

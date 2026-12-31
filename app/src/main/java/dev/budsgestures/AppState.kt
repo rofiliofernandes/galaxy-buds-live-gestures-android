@@ -172,6 +172,11 @@ class Settings(ctx: Context) {
 
     fun setTouchPref(device: String, left: Int, right: Int) = p.edit().putString("touchPref_$device", "$left,$right").apply()
 
+    /** Say "Music paused" / "Music started" in the buds. */
+    var sayMusic: Boolean
+        get() = p.getBoolean("sayMusic", true)
+        set(v) = p.edit().putBoolean("sayMusic", v).apply()
+
     /** Say who's calling in the buds when a call rings. */
     var announceCalls: Boolean
         get() = p.getBoolean("announceCalls", true)

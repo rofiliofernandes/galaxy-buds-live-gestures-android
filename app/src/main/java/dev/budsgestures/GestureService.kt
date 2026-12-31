@@ -418,6 +418,25 @@ class GestureService : Service(), BudsLink.Listener {
     fun onPlaybackChanged() {
         val playing = CallNotificationListener.instance?.isPlaying() == true
         if (playing != musicPlaying) { musicPlaying = playing; lastPlayChange = ms0() }
+        // Say it once it has settled: changing song stops and starts for a moment
+        main.removeCallbacks(sayMusicState)
+        main.postDelayed(sayMusicState, if (ms0() - lastByYou < 3000) 300 else 1500)
+    }
+
+    /** When you last paused or started it with your head or a tap: that's said straight away. */
+    private var lastByYou = Long.MIN_VALUE / 2
+    private var lastCallMs = Long.MIN_VALUE / 2
+    private var saidPlaying: Boolean? = null
+
+    private val sayMusicState = Runnable {
+        val on = CallNotificationListener.instance?.playingOrLoading() ?: return@Runnable
+        val before = saidPlaying
+        saidPlaying = on
+        if (before == null || before == on || !settings.sayMusic) return@Runnable
+        val wearing = Buds.placementL == BudsProtocol.Placement.WEARING || Buds.placementR == BudsProtocol.Placement.WEARING
+        // not around calls (the phone pauses music for them), and not when it paused because you fell asleep
+        if (!wearing || AppState.callState != CallState.IDLE || ms0() - lastCallMs < 4000 || (!on && asleepSince != 0L)) return@Runnable
+        speaker().say(if (on) "Music started" else "Music paused")
     }
 
     // ---------------------------------------------------- falling asleep
@@ -548,6 +567,7 @@ class GestureService : Service(), BudsLink.Listener {
         confirmCall(state)
         if (state == CallState.IN_CALL) lastAnswerMs = 0L   // answered: a nod can answer the next call straight away
         if (state == CallState.RINGING && lastCallState != CallState.RINGING) { ringLogMs = 0L; ringPeakNod = 0.0; ringPeakShake = 0.0; ringSamples = 0 }
+        if (state != CallState.IDLE || lastCallState != CallState.IDLE) lastCallMs = ms0()
         lastCallState = state
         stopTapCatcher()
         updateSensor()
@@ -808,6 +828,7 @@ class GestureService : Service(), BudsLink.Listener {
         if (state == CallState.RINGING && SystemClock.elapsedRealtime() - lastAnswerMs < 10_000) {
             AppState.log("$name – already answering, waiting for the call to connect"); return
         }
+        if (state == CallState.IDLE) lastByYou = ms0()
         val hadPlayers = listener.hasPlayers()
         val wasPlaying = listener.isPlaying()
         val result: String? = when (state) {
