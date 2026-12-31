@@ -40,7 +40,7 @@ class GestureDetector(
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
         const val AFTER_TURN = 2.0          // …and nods don't count for this long after
         const val AFTER_TURN_TWICE = 0.6    // …or this long when it takes two nods, which looking round doesn't make
-        const val PAIR_GAP = 1.25            // s at most between two nods that belong together
+        const val PAIR_GAP = 1.0            // s at most between two nods that belong together
         const val PAIR_RATIO = 2.0          // the deeper one at most this much deeper
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)

@@ -690,7 +690,7 @@ class LogicTest {
     @Test fun twoNodsRightAfterTurningYourHead() =
         assertEquals(listOf(GestureDetector.Gesture.NOD), music(8.0, turn = { ramp(it, 2.0, 0.5, 0.0, 0.6) }, nod = nods(3.5, 2, 0.5)))
     @Test fun nodsWithAnyGapBetweenThem() {
-        for (gap in listOf(0.0, 0.1, 0.3, 0.6, 0.9)) assertEquals("gap $gap", listOf(GestureDetector.Gesture.NOD),
+        for (gap in listOf(0.0, 0.1, 0.3, 0.5, 0.7)) assertEquals("gap $gap", listOf(GestureDetector.Gesture.NOD),
             music(8.0, nod = { nods(3.0, 1, 0.45)(it) + nods(3.45 + gap, 1, 0.45)(it) }))
     }
     @Test fun lookingRoundForAnHourStartsNothing() {
