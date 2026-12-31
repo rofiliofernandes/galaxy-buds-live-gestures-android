@@ -698,11 +698,29 @@ class LogicTest {
         // random looks to either side and dips of the head, every 1.5 to 5 s
         val looks = ArrayList<Triple<Double, Double, Double>>(); val dips = ArrayList<Triple<Double, Double, Double>>()
         var t = 2.0; while (t < 3600) { looks += Triple(t, (r.nextDouble() - 0.5) * 2.4, 0.6 + r.nextDouble()); t += 1.5 + r.nextDouble() * 3.5 }
-        t = 3.0; while (t < 3600) { dips += Triple(t, 0.1 + r.nextDouble() * 0.3, 0.5 + r.nextDouble()); t += 2.5 + r.nextDouble() * 5 }
+        t = 3.0; while (t < 3600) { dips += Triple(t, 0.1 + r.nextDouble() * 0.3, 0.5 + r.nextDouble()); t += 1.6 + r.nextDouble() * 4 }
         fun wave(l: List<Triple<Double, Double, Double>>): (Double) -> Double { var i = 0
             return { x -> while (i < l.size - 1 && x > l[i].first + l[i].third) i++; val (s, a, d) = l[i]; if (x in s..s + d) a * sin(PI * (x - s) / d).pow(2) else 0.0 } }
         val started = music(3600.0, turn = wave(looks), nod = wave(dips)).count { it == GestureDetector.Gesture.NOD }
         println("  accidental starts in an hour of looking round: $started")
         assertTrue("$started", started <= 2)
+    }
+
+    /** 300 pairs of nods and 300 shakes as people really do them: uneven depth, speed and pause, some while walking. */
+    @Test fun naturalGesturesAreCaught() {
+        val r = java.util.Random(11); var nodsOk = 0; var shakesOk = 0
+        repeat(300) { k ->
+            val sway: (Double) -> Double = if (k % 3 == 0) { x -> 0.05 * sin(2 * PI * 0.9 * x) } else { _ -> 0.0 }
+            val bob: (Double) -> Double = if (k % 3 == 0) { x -> 0.03 * sin(2 * PI * 1.8 * x) } else { _ -> 0.0 }
+            fun u(a: Double, b: Double) = a + (b - a) * r.nextDouble()
+            val p1 = u(0.4, 0.8); val p2 = u(0.4, 0.8); val gap = u(0.0, 0.6); val a1 = u(0.28, 0.5); val a2 = u(0.28, 0.5)
+            fun dip(x: Double, s: Double, p: Double, a: Double) = if (x in s..s + p) a * sin(PI * (x - s) / p).pow(2) else 0.0
+            if (music(7.0, turn = sway, nod = { dip(it, 3.0, p1, a1) + dip(it, 3.0 + p1 + gap, p2, a2) + bob(it) }) == listOf(GestureDetector.Gesture.NOD)) nodsOk++
+            val per = u(0.45, 0.85); val amp = u(0.5, 1.1) * (if (r.nextBoolean()) 1 else -1); val off = u(-0.5, 0.5)
+            val shaken = music(7.0, turn = { sway(it) + off * amp.let { _ -> ramp(it, 0.5, 0.8, 0.0, 9.0) } + (if (it in 3.0..3.0 + 1.5 * per) amp * sin(2 * PI * (it - 3.0) / per) else 0.0) }, nod = bob)
+            if (shaken.count { it == GestureDetector.Gesture.SHAKE } == 1 && shaken.none { it == GestureDetector.Gesture.NOD }) shakesOk++
+        }
+        println("  natural gestures caught: nod pairs $nodsOk/300, shakes $shakesOk/300")
+        assertTrue("$nodsOk $shakesOk", nodsOk >= 285 && shakesOk >= 285)
     }
 }

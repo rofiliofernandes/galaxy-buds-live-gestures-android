@@ -40,6 +40,8 @@ class GestureDetector(
         const val BIG_TURN = 0.3            // turning the head this far (rad, ~17°) is looking round…
         const val AFTER_TURN = 2.0          // …and nods don't count for this long after
         const val AFTER_TURN_TWICE = 0.6    // …or this long when it takes two nods, which looking round doesn't make
+        const val PAIR_GAP = 1.25            // s at most between two nods that belong together
+        const val PAIR_RATIO = 2.0          // the deeper one at most this much deeper
         const val STEADY_RATE_SECONDS = 1.5  // steady turning: the average rate over about this long…
         const val STEADY_MIN = 0.2           // …beyond this (rad/s) moves the resting pose along (fully from twice this)
         const val DRIFT_WINDOW = 4.0     // seconds
@@ -439,7 +441,7 @@ class GestureDetector(
                 // Music needs two clear, quick gestures: two nods that each go down and come
                 // straight back, or a shake that swings left-right-left (or right-left-right).
                 // Slow posture changes, chewing or looking around don't add up to that.
-                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && nodCount != 0 && (if (nodCount?.let { it == 1 } ?: single) nod.quickReturns(t) >= 1 || nod.slowPair(t) else nod.quickReturnsInWindow() >= 2)
+                val nodReady = !(lastGesture == Gesture.NOD && t < sameUntil) && !tilted && nodCount != 0 && (if (nodCount == 2) nod.nodPair(t, lastBigTurn) else if (nodCount?.let { it == 1 } ?: single) nod.quickReturns(t) >= 1 || nod.slowPair(t) else nod.quickReturnsInWindow() >= 2)
                 val shakeReady = !(lastGesture == Gesture.SHAKE && t < sameUntil) && if (single) shake.quickBothWays(t, offCentre = steadyFor > 2.0) && shake.passedMiddle() else shake.alternatingSwings() >= 3
                 if (lastGesture == Gesture.NOD && t < sameUntil) nodWatch.why("too soon after the last nod")
                 if (lastGesture == Gesture.SHAKE && t < sameUntil) shakeWatch.why("too soon after the last shake")
@@ -574,6 +576,7 @@ class GestureDetector(
 
         fun update(now: Double, value: Double, window: Double) {
             dev = value
+            if (abs(dev) > t * 0.4) dipPeak = maxOf(dipPeak, abs(dev))
             if (dev > t && dir != 1) {
                 if (dir == 0) excursionStart = now
                 dir = 1; beats.addLast(now to 1)
@@ -585,7 +588,9 @@ class GestureDetector(
                 // followed the head, so coming back up looks like a quick swing the other way: on
                 // 23 Dec 16 of 29 nods were that (looking down at the phone and up again).
                 val took = now - excursionStart
-                if ((dir == 1 || bothWays) && took <= 0.9) returns.addLast(now)
+                if ((dir == 1 || bothWays) && took <= 0.9) { returns.addLast(now); dips.addLast(Dip(excursionStart, now, dipPeak)) }
+                while (dips.isNotEmpty() && now - dips.first().end > window) dips.removeFirst()
+                dipPeak = 0.0
                 if ((dir == 1 || bothWays) && took <= SLOW_NOD) slowReturns.addLast(now)
                 dir = 0
             }
@@ -599,6 +604,18 @@ class GestureDetector(
         }
 
         fun quickReturnsInWindow() = returns.size
+
+        private class Dip(val start: Double, val end: Double, val peak: Double)
+        private val dips = ArrayDeque<Dip>()
+        private var dipPeak = 0.0
+        /** Two nods on purpose: about as deep as each other, close together, the second just now,
+         *  and facing the same way throughout. Dips while looking about are uneven and scattered. */
+        fun nodPair(now: Double, lastTurn: Double): Boolean {
+            if (dips.size < 2) return false
+            val b = dips[dips.size - 1]; val a = dips[dips.size - 2]
+            return now - b.end < 0.3 && b.start - a.end < PAIR_GAP && maxOf(a.peak, b.peak) < PAIR_RATIO * minOf(a.peak, b.peak) &&
+                lastTurn < a.start
+        }
         /** Two unhurried nods in a row, the second one just now. */
         fun slowPair(now: Double) = slowReturns.size >= 2 && now - slowReturns.last() <= 0.5
         /** Longest run of swings that each go the opposite way to the one before. */
@@ -615,21 +632,21 @@ class GestureDetector(
 
         /** Looking hard to one side and back can seem to pass the middle, because the resting pose
          *  has followed the head. Really passing it takes a swing back that's bigger than the one out. */
-        fun passedMiddle(): Boolean = swings().first.let { l -> l.size != 2 || l[1] > l[0] + 0.4 * t }
+        fun passedMiddle(): Boolean = swings().first.let { l -> l.size > 2 || l.size == 2 && l[1] > l[0] + 0.4 * t }
 
         /** The size of each swing in the last moments, and when the latest one got furthest. */
         private fun swings(): Pair<List<Double>, Double> {
             val size = 0.9 * t
             val legs = mutableListOf<Double>()
-            var dir = 0; var end = 0.0
+            var dir = 0; var end = 0.0; var endAt = 0.0   // jitter at the turning point doesn't move the end
             var hi = Double.NaN; var lo = Double.NaN     // extremes since the last change of direction
             for ((at, v) in turned) {
                 if (hi.isNaN()) { hi = v; lo = v; continue }
                 when {
-                    dir != 1 && v - lo > size -> { dir = 1; legs += v - lo; hi = v; end = at }
-                    dir != -1 && hi - v > size -> { dir = -1; legs += hi - v; lo = v; end = at }
-                    dir == 1 && v > hi -> { legs[legs.size - 1] += v - hi; hi = v; end = at }
-                    dir == -1 && v < lo -> { legs[legs.size - 1] += lo - v; lo = v; end = at }
+                    dir != 1 && v - lo > size -> { dir = 1; legs += v - lo; hi = v; end = at; endAt = v }
+                    dir != -1 && hi - v > size -> { dir = -1; legs += hi - v; lo = v; end = at; endAt = v }
+                    dir == 1 && v > hi -> { legs[legs.size - 1] += v - hi; hi = v; if (v - endAt > 0.15 * size) { end = at; endAt = v } }
+                    dir == -1 && v < lo -> { legs[legs.size - 1] += lo - v; lo = v; if (endAt - v > 0.15 * size) { end = at; endAt = v } }
                     dir == 0 -> { hi = maxOf(hi, v); lo = minOf(lo, v) }
                 }
             }
@@ -656,6 +673,6 @@ class GestureDetector(
             return false
         }
         fun strength() = peaks.maxOfOrNull { it.second } ?: 0.0
-        fun reset() { beats.clear(); returns.clear(); slowReturns.clear(); peaks.clear(); values.clear(); turned.clear(); dir = 0 }
+        fun reset() { beats.clear(); returns.clear(); slowReturns.clear(); dips.clear(); dipPeak = 0.0; peaks.clear(); values.clear(); turned.clear(); dir = 0 }
     }
 }
