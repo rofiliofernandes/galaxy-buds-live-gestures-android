@@ -86,7 +86,7 @@ class CallAnnouncer(ctx: Context) {
     fun announce(caller: String?, app: String?) {
         val text = callAnnouncement(caller, app)
         lastText = text
-        AppState.log("Announcing: \"$text\"")
+        AppState.log(hidePrivate("Announcing: \"$text\""))
         lowerRingtone()
         speak(text)
         main.removeCallbacks(repeat)

@@ -33,7 +33,7 @@ class LogActivity : Activity() {
         fun exportText(ctx: Context, details: Boolean): String = buildString {
             append("Galaxy Buds log – ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n")
             append("Connection: ${AppState.connection}\n\n")
-            AppState.logLines(details, fullDate = true).forEach { append(it).append('\n') }
+            AppState.logLines(details, fullDate = true).forEach { append(hidePrivate(it)).append('\n') }
         }
     }
 

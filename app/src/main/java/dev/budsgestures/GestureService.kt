@@ -123,6 +123,7 @@ class GestureService : Service(), BudsLink.Listener {
     /** Keeps the widget current, and shows the connect pop-up once battery levels arrive. */
     private var wasConnected = false
     private var lastSeenTick = 0L
+    private val popupRule = PopupRule()
     private val widgetUpdater: () -> Unit = {
         // the moment they went, for "Last connected … ago"
         if (wasConnected && !Buds.connected) settings.connectedNow(AppState.deviceName)
@@ -131,7 +132,8 @@ class GestureService : Service(), BudsLink.Listener {
         val ready = Buds.connected && Buds.batteryL >= 0
         // Once per connection: the settings channel can drop and come back many times (Samsung's own
         // app takes it) while the buds stay connected, and each time showed the pop-up again (31 Dec).
-        if (ready && !budsReady && popupDue) { popupDue = false; if (settings.connectPopup) ConnectPopup.show(this) }
+        if (popupDue) { popupDue = false; popupRule.bluetoothGone() }
+        if (popupRule.update(ready, Buds.placementL, Buds.placementR) && settings.connectPopup) ConnectPopup.show(this)
         if (ready != budsReady) { wasWorn = null; pausedApps = emptyList(); main.removeCallbacks(wearCheck); if (ready) main.postDelayed(wearCheck, 1500) }
         budsReady = ready
     }
@@ -151,6 +153,8 @@ class GestureService : Service(), BudsLink.Listener {
     /** Called when Galaxy Buds drop their Bluetooth connection: stop after 20 s unless they come back. */
     fun onBudsBluetoothDisconnected(name: String) {
         AppState.detail("$name disconnected over Bluetooth")
+        // Android said so itself: no need to wait and see, even a quick trip to the case counts
+        main.postDelayed({ if (!link.budsOnBluetooth) popupDue = true }, 500)
         main.removeCallbacks(stopIfStillDisconnected)
         main.postDelayed(stopIfStillDisconnected, 20_000)
     }
@@ -493,12 +497,12 @@ class GestureService : Service(), BudsLink.Listener {
         updateNotification("Paused – you seemed asleep. Nod twice to play.")
     }
 
-    /** Buds really gone from Bluetooth for 10 s: the next connection is a new one. */
+    /** Buds really gone from Bluetooth (not just the settings channel): the next connection is a new one. */
     private var budsGoneSince = 0L
     private fun newConnectionCheck(t: Long) {
         if (link.budsOnBluetooth) { budsGoneSince = 0L; return }
         if (budsGoneSince == 0L) budsGoneSince = t
-        else if (t - budsGoneSince >= 10_000) popupDue = true
+        else if (t - budsGoneSince >= 3_000) popupDue = true
     }
 
     private val healthCheck = object : Runnable {
