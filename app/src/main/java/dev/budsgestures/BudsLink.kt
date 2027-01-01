@@ -180,11 +180,11 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
     }
 
     private fun session(device: BluetoothDevice) {
-        AppState.deviceName = device.name ?: device.address
+        AppState.deviceName = device.name ?: "Galaxy Buds"
         Buds.caseBattery = null; Buds.caseUpdatedAt = 0L   // may be from the other pair
         status("Connecting to ${AppState.deviceName}…")
         attempt++
-        AppState.detail("Attempt $attempt: opening settings channel to ${AppState.deviceName} (${device.address})")
+        AppState.detail("Attempt $attempt: opening settings channel to ${AppState.deviceName}")
         val started = SystemClock.elapsedRealtime()
         val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
         try {
@@ -249,7 +249,10 @@ class BudsLink(private val ctx: Context, private val listener: Listener) {
             while (running) {
                 val n = input.read(buf)
                 if (n < 0) break
-                for (m in decoder.feed(buf, n)) handle(m)
+                for (m in decoder.feed(buf, n)) {
+                    // one message that makes no sense mustn't end the connection
+                    try { handle(m) } catch (e: RuntimeException) { AppState.detail("Ignored a bad ${msgName(m.id)}: $e") }
+                }
             }
         } catch (e: IOException) {
             if (running) {
