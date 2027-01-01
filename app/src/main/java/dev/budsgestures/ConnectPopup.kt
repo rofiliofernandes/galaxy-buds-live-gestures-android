@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -54,9 +56,11 @@ object ConnectPopup {
         dismiss(ctx)
         val top = Settings(ctx).popupTop
         popupAtTop = top
+        val background = Settings(ctx).popupBackground
+        val bare = background == 2     // no card: a dark edge keeps white text readable on anything
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        fun text(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
+        fun text(s: String, size: Float, color: Int, bold: Boolean = false) = (if (bare) OutlinedText(ctx) else TextView(ctx)).apply {
             text = s; textSize = size; setTextColor(color); gravity = Gravity.CENTER
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
@@ -66,13 +70,17 @@ object ConnectPopup {
         fun stat(icon: Int, letter: String?, read: () -> Int?, iconWidthDp: Int) = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(FrameLayout(ctx).apply {
+                clipChildren = false
+                if (bare) for ((x, y) in listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)) addView(ImageView(ctx).apply {
+                    setImageResource(icon); setColorFilter(Color.parseColor("#E0000000")); translationX = x * d; translationY = y * d
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                 addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.C.TEXT) },
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                 if (letter != null) addView(text(letter, 9f, Ui.C.TEXT, bold = true).apply {
                     setPadding(if (letter == "R") dp(2) else 0, dp(6), if (letter == "L") dp(2) else 0, 0)
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }, LinearLayout.LayoutParams(dp(iconWidthDp), dp(28)))
-            val t = text("–", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, 0, 0) }
+            val t = text("–", 17f, Ui.C.TEXT, bold = true).apply { setPadding(dp(6), 0, if (bare) dp(2) else 0, 0) }
             addView(t)
             readings += Reading(t, read, isCase = letter == null)
         }
@@ -80,10 +88,14 @@ object ConnectPopup {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(18), dp(20), dp(20))
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F21C1C20")); cornerRadius = dp(28).toFloat() }
-            elevation = dp(8).toFloat()
+            if (!bare) {
+                this.background = GradientDrawable().apply {
+                    setColor(if (background == 1) Color.BLACK else Color.parseColor("#F21C1C20")); cornerRadius = dp(28).toFloat()
+                }
+                elevation = dp(8).toFloat()
+            }
             addView(text(AppState.deviceName.ifEmpty { "Galaxy Buds" }, 17f, Ui.C.TEXT, bold = true))
-            addView(text("Connected", 13f, Ui.C.SUB).apply { setPadding(0, dp(2), 0, dp(10)) })
+            addView(text("Connected", 13f, if (bare) Ui.C.TEXT else Ui.C.SUB).apply { setPadding(0, dp(2), 0, dp(10)) })
             // The open case in the buds' colour, with the real earbud pictures sitting in it – like Samsung's card
             val (case, left, right) = OpenCaseView.withBuds(ctx, 150)
             popIns += left; popIns += right
@@ -161,6 +173,25 @@ object ConnectPopup {
         } catch (e: Exception) {
             AppState.detail("Couldn't show pop-up: ${e.message}")
             showNotification(ctx)
+        }
+    }
+
+    /** White text with a black outline, for the pop-up without a card: readable on a white page too. */
+    private class OutlinedText(ctx: Context) : TextView(ctx) {
+        override fun onDraw(canvas: Canvas) {
+            // The outline goes on with the paint directly: setTextColor here would ask for another draw, forever
+            layout?.let {
+                paint.style = Paint.Style.STROKE
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.strokeWidth = 2.5f * resources.displayMetrics.density
+                paint.color = Color.BLACK
+                canvas.save()
+                canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+                it.draw(canvas)
+                canvas.restore()
+                paint.style = Paint.Style.FILL
+            }
+            super.onDraw(canvas)   // sets its own colour again
         }
     }
 

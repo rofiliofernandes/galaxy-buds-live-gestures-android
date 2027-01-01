@@ -271,6 +271,11 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("popupTop", false)
         set(v) = p.edit().putBoolean("popupTop", v).apply()
 
+    /** Connect pop-up's card: 0 = see-through grey, 1 = solid black, 2 = none, only the buds and numbers. */
+    var popupBackground: Int
+        get() = p.getInt("popupBackground", 0).coerceIn(0, 2)
+        set(v) = p.edit().putInt("popupBackground", v).apply()
+
     /** Calibrated head axes (turn left, nod down, tilt left – earbud frame) for one pair of buds. */
     fun headAxes(device: String): Triple<DoubleArray, DoubleArray, DoubleArray>? {
         val v = p.getString("axes_$device", null)?.split(",")?.mapNotNull { it.toDoubleOrNull() } ?: return null
