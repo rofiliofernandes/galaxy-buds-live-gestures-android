@@ -25,10 +25,6 @@ import android.widget.RemoteViews
 class BatteryWidget : AppWidgetProvider() {
 
     companion object {
-        private const val ACTION_TOGGLE_ANC = "dev.budsgestures.WIDGET_TOGGLE_ANC"
-        private const val ACTION_FIND = "dev.budsgestures.WIDGET_FIND"
-        private const val ACTION_LOCK = "dev.budsgestures.WIDGET_LOCK"
-        private const val ACTION_PLAY = "dev.budsgestures.WIDGET_PLAY"
         private var lastSignature = ""
         private const val BRIGHT = 0xFFFAFAFA.toInt()
         private const val DIM = 0xFF9A9AA0.toInt()
@@ -167,17 +163,17 @@ class BatteryWidget : AppWidgetProvider() {
                 v.setImageViewResource(icon, image)
                 v.setContentDescription(id, spoken)
                 if (labels) v.setTextViewText(label, text)
-                v.setOnClickPendingIntent(id, PendingIntent.getBroadcast(ctx, code, Intent(ctx, BatteryWidget::class.java).setAction(action),
+                v.setOnClickPendingIntent(id, PendingIntent.getBroadcast(ctx, code, Intent(ctx, WidgetButtons::class.java).setAction(action),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
             button(R.id.widget_anc, R.id.widget_anc_icon, R.id.widget_anc_label, Buds.anc, R.drawable.ic_w_anc,
-                "ANC", if (Buds.anc) "Noise cancelling on" else "Noise cancelling off", ACTION_TOGGLE_ANC, 1)
+                "ANC", if (Buds.anc) "Noise cancelling on" else "Noise cancelling off", WidgetButtons.ANC, 1)
             button(R.id.widget_find, R.id.widget_find_icon, R.id.widget_find_label, Buds.finding, R.drawable.ic_w_find,
-                if (Buds.finding) "Stop" else "Find", "Find my buds", ACTION_FIND, 2)
+                if (Buds.finding) "Stop" else "Find", "Find my buds", WidgetButtons.FIND, 2)
             button(R.id.widget_play, R.id.widget_play_icon, R.id.widget_play_label, false, if (s.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play,
-                if (s.playing) "Pause" else "Play", if (s.playing) "Pause" else "Play", ACTION_PLAY, 3)
+                if (s.playing) "Pause" else "Play", if (s.playing) "Pause" else "Play", WidgetButtons.PLAY, 3)
             if (labels) button(R.id.widget_lock, R.id.widget_lock_icon, R.id.widget_lock_label, AppState.touchLocked == true, R.drawable.ic_w_lock,
-                "Lock", if (AppState.touchLocked == true) "Touch locked" else "Touch not locked", ACTION_LOCK, 4)
+                "Lock", if (AppState.touchLocked == true) "Touch locked" else "Touch not locked", WidgetButtons.LOCK, 4)
             return v
         }
     }
@@ -186,18 +182,4 @@ class BatteryWidget : AppWidgetProvider() {
 
     /** Resized (Android 12+ switches layouts by itself). */
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: Bundle?) = update(ctx, force = true)
-
-    override fun onReceive(ctx: Context, intent: Intent) {
-        super.onReceive(ctx, intent)
-        val link = GestureService.instance?.link?.takeIf { Buds.connected }
-        when (intent.action) {
-            ACTION_TOGGLE_ANC -> link?.setAnc(!Buds.anc)
-            // Plays a loud beep from both buds (or stops it) – for finding them nearby
-            ACTION_FIND -> if (Buds.finding) link?.findStop() else link?.findStart()
-            ACTION_LOCK -> if (link != null) GestureService.instance?.toggleTouchpadLock()
-            ACTION_PLAY -> CallNotificationListener.instance?.let { if (it.isPlaying()) it.pause() else it.play() }
-            else -> return
-        }
-        update(ctx, force = true)
-    }
 }
