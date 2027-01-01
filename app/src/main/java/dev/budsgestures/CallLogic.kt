@@ -65,7 +65,8 @@ fun keyName(code: Int): String = when (code) {
 
 /** What's said in the buds when a call rings: "Call from Mum, on WhatsApp". */
 fun callAnnouncement(caller: String?, app: String?): String {
-    val who = caller?.takeIf { it.isNotBlank() }
+    // any app can post something that looks like a call: don't read out a page of text
+    val who = caller?.replace(Regex("\\s+"), " ")?.trim()?.take(60)?.takeIf { it.isNotBlank() }
     val via = if (app == null || app == "Phone") "" else ", on $app"
     return when {
         who == null -> "Incoming call$via"

@@ -40,7 +40,7 @@ object BatteryHistory {
     /** Store a point if something changed (or every 10 minutes while connected). */
     fun record(left: Int, right: Int, case: Int?, placeL: Int, placeR: Int, pair: String = "", now: Long = System.currentTimeMillis()) {
         if (left < 0 || right < 0) return
-        val e = Entry(now, left, right, case, placeL, placeR, pair.replace(",", " "))
+        val e = Entry(now, left, right, case, placeL, placeR, pair.replace(Regex("[,\\r\\n]"), " "))
         synchronized(entries) {
             val last = entries.lastOrNull()
             if (last != null && last.pair == e.pair && last.left == left && last.right == right && last.placeL == placeL &&
