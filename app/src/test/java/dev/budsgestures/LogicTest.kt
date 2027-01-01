@@ -742,4 +742,54 @@ class LogicTest {
             5 * h + 40 * min to "5 hours ago", 23 * h + 59 * min to "23 hours ago", 24 * h to "1 day ago", 72 * h to "3 days ago"))
             assertEquals("Last connected $words", lastConnectedText(ms))
     }
+
+    // ------------------------------------------------------------ pop-up
+
+    private val IN = BudsProtocol.Placement.IN_CASE; private val EAR = BudsProtocol.Placement.WEARING
+    private val OUT = BudsProtocol.Placement.IDLE; private val GONE = BudsProtocol.Placement.DISCONNECTED
+
+    @Test fun popupEveryTimeTheyComeOutOfTheCase() {
+        val p = PopupRule(); var shown = 0
+        fun see(l: BudsProtocol.Placement, r: BudsProtocol.Placement, ready: Boolean = true) { if (p.update(ready, l, r)) shown++ }
+        p.bluetoothGone(); see(IN, IN); assertEquals("lid opened: shows", 1, shown)
+        see(OUT, IN); see(EAR, IN); see(EAR, EAR); assertEquals("taking them out then isn't another time", 1, shown)
+        for (k in 2..6) {                    // lid stays open, buds stay connected
+            see(EAR, IN); see(IN, IN); see(IN, IN); assertEquals(k - 1, shown)
+            see(IN, OUT); see(OUT, EAR); see(EAR, EAR); assertEquals("trip $k", k, shown)
+        }
+        for (k in 7..9) {                    // lid closed: Bluetooth goes
+            see(IN, IN); p.bluetoothGone(); see(GONE, GONE, ready = false); see(IN, IN); see(EAR, EAR); assertEquals("trip $k", k, shown)
+        }
+    }
+    @Test fun noPopupWithoutTheCase() {
+        val p = PopupRule(); var shown = 0
+        for (k in 0..20) {                   // the settings channel drops and returns; buds in and out of the ears; one bud charging
+            for ((l, r) in listOf(EAR to EAR, OUT to EAR, OUT to OUT, EAR to IN, EAR to EAR)) if (p.update(true, l, r)) shown++
+            if (p.update(false, GONE, GONE)) shown++
+        }
+        assertEquals(0, shown)
+    }
+
+    // ------------------------------------------------------------ privacy and bad input
+
+    @Test fun sharedLogsHideCallersAndAddresses() {
+        assertEquals("Announcing: \"Call from (name hidden), on WhatsApp\"", hidePrivate("Announcing: \"Call from Mum & Dad, home, on WhatsApp\""))
+        assertEquals("Announcing: \"Call from (name hidden)\"", hidePrivate("Announcing: \"Call from Mum\""))
+        assertEquals("channel to Buds ((address hidden))", hidePrivate("channel to Buds (34:F0:43:00:0b:AE)"))
+        assertEquals("nod → Play 12:30:45", hidePrivate("nod → Play 12:30:45"))
+    }
+    @Test fun callerNamesCantBeAPageOfText() = assertTrue(callAnnouncement("spam \n".repeat(5000), "X").length < 90)
+
+    /** Whatever arrives over Bluetooth, decoding it never throws or piles up. */
+    @Test fun garbageFromTheBudsIsHarmless() {
+        val r = java.util.Random(5); val d = BudsProtocol.Decoder(); var messages = 0
+        repeat(60_000) {
+            val bytes = if (r.nextInt(3) == 0) ByteArray(r.nextInt(300)).also { b -> r.nextBytes(b); if (b.isNotEmpty()) b[0] = 0xFD.toByte() }
+                else BudsProtocol.encode(r.nextInt(256), ByteArray(r.nextInt(120)).also { b -> r.nextBytes(b) })
+            for (m in d.feed(bytes)) { messages++; val p = m.payload
+                BudsProtocol.parseGrv(p)?.let { q -> BudsProtocol.rollPitch(q) }; BudsProtocol.parseStatus(p); BudsProtocol.parseExtendedStatus(p); BudsProtocol.parseVersions(p)
+                BudsProtocol.parseSelfTest(p); BudsProtocol.parseBatteryDetails(p); BudsProtocol.parseTap(p); BudsProtocol.parseHoldTick(p) }
+        }
+        assertTrue("$messages", messages > 20_000)
+    }
 }
