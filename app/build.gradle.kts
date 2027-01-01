@@ -34,7 +34,8 @@ android {
     }
 
     buildTypes {
-        debug { if (haveKey) signingConfig = signingConfigs.getByName("release") }
+        // this is the build that gets published, so nobody should be able to attach a debugger to it
+        debug { isDebuggable = false; if (haveKey) signingConfig = signingConfigs.getByName("release") }
         release { isMinifyEnabled = false; if (haveKey) signingConfig = signingConfigs.getByName("release") }
     }
 
